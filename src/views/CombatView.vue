@@ -192,8 +192,8 @@ function monsterState(m: NonNullable<typeof c.value>['monsters'][number]) {
       </div>
     </div>
 
-    <div class="cols c11">
-      <div>
+    <div class="combat-grid">
+      <div class="cg-foes">
         <h3>Противники <span v-if="!c.finished && alive.length > 1" class="small muted">— нажмите, чтобы выбрать цель</span></h3>
         <div class="foes" :class="{ many: manyFoes }">
         <div v-for="t in foeTiles" :key="t.key" class="card tight foe" :class="{ 'hero-down': t.down, target: t.isTarget }" @click="pickTile(t)">
@@ -224,7 +224,7 @@ function monsterState(m: NonNullable<typeof c.value>['monsters'][number]) {
           </div>
         </template>
       </div>
-      <div>
+      <div class="cg-heroes">
         <h3>Герои <HintTip label="Как считается удар">Попадание: к18 + ловкость (меткость для метательного) ≥ защита цели. Урон: таблица атак по к6 + сила.</HintTip></h3>
         <div v-for="h in store.heroes" :key="h.uid" class="card tight fighter" :class="{ ready: canAct(h), 'hero-down': !isActive(h) || c.escaped.includes(h.uid) }">
           <div class="fighter-head">
@@ -250,8 +250,10 @@ function monsterState(m: NonNullable<typeof c.value>['monsters'][number]) {
           <div v-if="!canAct(h) && isActive(h) && !c.escaped.includes(h.uid) && c.turn === 'heroes' && !c.finished" class="small muted">{{ store.canControl(h.uid) ? 'ждёт следующего раунда' : `ходит ${store.ownerOf(h.uid) ?? 'другой игрок'}` }}</div>
         </div>
       </div>
+      <div class="cg-log">
+        <h3>Журнал</h3>
+        <LogPanel :entries="log" :limit="60" />
+      </div>
     </div>
-    <h3>Журнал</h3>
-    <LogPanel :entries="log" :limit="60" />
   </template>
 </template>

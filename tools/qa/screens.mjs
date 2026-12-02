@@ -36,7 +36,7 @@ async function run(label, viewport, touch = false) {
   }
   await shot('02-party')
 
-  await page.getByRole('button', { name: 'Лавка (снаряжение)' }).click()
+  await page.getByRole('button', { name: /^Лавка/ }).click()
   const buyer = (i) => page.locator('.buyers button').nth(i)
   const buy = async (heroIdx, tab, item) => {
     await buyer(heroIdx).click()

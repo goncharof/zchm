@@ -3,7 +3,7 @@ import { paragraphText } from '@/game/book'
 import { allNodes, paragraphTree } from '@/game/tree'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { LogOut, Map as MapIcon, Store, Swords } from 'lucide-vue-next'
+import { LogOut, Map as MapIcon, Maximize2, Minimize2, Store, Swords } from 'lucide-vue-next'
 import { idx } from '@/data'
 import type { EncounterSpec } from '@/engine/combat'
 import { SERVICES } from '@/engine/world'
@@ -81,16 +81,20 @@ const PLAN_ASPECT = 1087 / 1654
 const opened = computed(() => {
   const pl = plan.value
   const rects: string[] = [], spots: string[] = []
-  if (!walk.value || !pl) return { rects, spots }
+  /** рамка всего открытого, в долях листа — к ней приближается план */
+  const bounds = { x0: 1, y0: 1, x1: 0, y1: 0 }
+  const grow = (x0: number, y0: number, x1: number, y1: number) => { bounds.x0 = Math.min(bounds.x0, x0); bounds.y0 = Math.min(bounds.y0, y0); bounds.x1 = Math.max(bounds.x1, x1); bounds.y1 = Math.max(bounds.y1, y1) }
+  if (!walk.value || !pl) return { rects, spots, bounds: null }
   const seen = new Set(visited.value)
   const f = (v: number) => +v.toFixed(2)
   // расстояния — в процентах ширины листа (по высоте процент длиннее в 1/PLAN_ASPECT раза)
   const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot((a.x - b.x) * 100, ((a.y - b.y) * 100) / PLAN_ASPECT)
-  const spot = (x: number, y: number, r: number) => spots.push(`<ellipse cx='${f(x * 100)}' cy='${f(y * 100)}' rx='${f(r)}' ry='${f(r * PLAN_ASPECT)}' fill='url(%23g)'/>`)
+  const spot = (x: number, y: number, r: number) => { grow(x - r / 100, y - (r * PLAN_ASPECT) / 100, x + r / 100, y + (r * PLAN_ASPECT) / 100); spots.push(`<ellipse cx='${f(x * 100)}' cy='${f(y * 100)}' rx='${f(r)}' ry='${f(r * PLAN_ASPECT)}' fill='url(%23g)'/>`) }
   for (const r of pl.rooms) {
     if (!seen.has(r.n)) continue
     if (r.box) {
       // помещение с замкнутыми стенами открывается целиком и точно по стенам
+      grow(r.box[0], r.box[1], r.box[2], r.box[3])
       rects.push(`<rect x='${f(r.box[0] * 100)}' y='${f(r.box[1] * 100)}' width='${f((r.box[2] - r.box[0]) * 100)}' height='${f((r.box[3] - r.box[1]) * 100)}'/>`)
     } else {
       // улица, двор, пещера: пятно тем шире, чем дальше до ближайшего соседа — номер соседнего непройденного помещения
@@ -106,8 +110,39 @@ const opened = computed(() => {
       for (let i = 1; i < steps + 1; i++) spot(r.x + ((o.x - r.x) * i) / (steps + 1), r.y + ((o.y - r.y) * i) / (steps + 1), 5)
     }
   }
-  return { rects, spots }
+  return { rects, spots, bounds: bounds.x1 > bounds.x0 ? bounds : null }
 })
+/**
+ * План приближён к разведанной части: пока пройдено два-три помещения, весь лист — это экран пустого пергамента с точкой
+ * внизу (на телефоне — полтора экрана). Окно шириной в колонку показывает открытое с полями; чем больше пройдено, тем
+ * дальше отъезжает план, пока не покажется весь лист. У входа, когда ничего не открыто, виден верх листа с названием.
+ * s — во сколько раз лист шире окна, hr — высота окна в долях его ширины, L и T — левый верхний угол окна в долях листа.
+ */
+const planFull = ref(false)
+/** где на листе рисунок: выше — название, ниже — вензель (доли высоты листа) */
+const DRAWING = { top: 0.13, bottom: 0.885 }
+const WHOLE_SHEET = { s: 1, hr: 1 / PLAN_ASPECT, L: 0, T: 0 }
+const planAuto = computed(() => {
+  const b = opened.value.bounds
+  if (!b) return { s: 1, hr: 0.62, L: 0, T: 0 }
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+  const px = 0.07, py = px * PLAN_ASPECT
+  // окно ходит по рисунку и не режет пополам название и вензель: они видны только на листе целиком
+  const x0 = Math.max(0.03, b.x0 - px), x1 = Math.min(0.97, b.x1 + px), y0 = Math.max(DRAWING.top, b.y0 - py), y1 = Math.min(DRAWING.bottom, b.y1 + py)
+  const rw = x1 - x0, rh = y1 - y0
+  // крупнее, чем вдвое, картинка плана расплывается; окно не выше 1,15 своей ширины, пока лист можно отодвинуть
+  let s = Math.min(2, 1 / rw)
+  if ((rh * s) / PLAN_ASPECT > 1.15) s = (1.15 * PLAN_ASPECT) / rh
+  s = Math.max(1, s)
+  const hr = clamp((rh * s) / PLAN_ASPECT, 0.62, 1 / PLAN_ASPECT)
+  const visW = 1 / s, visH = (hr * PLAN_ASPECT) / s
+  if (visH > DRAWING.bottom - DRAWING.top) return WHOLE_SHEET
+  return { s, hr, L: clamp((x0 + x1) / 2 - visW / 2, 0, 1 - visW), T: clamp((y0 + y1) / 2 - visH / 2, DRAWING.top, DRAWING.bottom - visH) }
+})
+/** есть ли что приближать: когда открыт почти весь лист, окно и так показывает его целиком */
+const planZoomable = computed(() => planAuto.value.s > 1.02 || planAuto.value.hr < 1 / PLAN_ASPECT - 0.02)
+const planView = computed(() => (planFull.value || !planZoomable.value ? WHOLE_SHEET : planAuto.value))
+const planTransform = computed(() => ({ transform: `translate(${(-planView.value.L * planView.value.s * 100).toFixed(2)}%, ${(-planView.value.T * planView.value.s * 100).toFixed(2)}%) scale(${planView.value.s.toFixed(3)})` }))
 const hereSpot = computed(() => (walk.value && plan.value ? roomOf(plan.value, room.value) ?? null : null))
 /**
  * План в тумане — лист из Книги, на котором рисунок проступает по мере пути: маска на картинке оставляет рамку-свиток,
@@ -286,11 +321,15 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
       </div>
       <div v-if="planSrc" class="loc-plan">
         <div v-if="walk" class="card tight">
-          <div class="plan-wrap">
-            <img class="plan-img fogged" :style="planMask" :src="planSrc" :alt="`План: ${loc.name}`" />
-            <svg v-if="hereSpot" class="map-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <ellipse class="plan-here" :cx="hereSpot.x * 100" :cy="hereSpot.y * 100" rx="2.6" :ry="2.6 * PLAN_ASPECT" />
-            </svg>
+          <div class="plan-view" :style="{ '--hr': planView.hr.toFixed(3) }">
+            <div class="plan-wrap" :style="planTransform">
+              <img class="plan-img fogged" :style="planMask" :src="planSrc" :alt="`План: ${loc.name}`" />
+              <svg v-if="hereSpot" class="map-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <!-- где стоит партия: кольцо, номер помещения виден сквозь него -->
+                <ellipse class="plan-here" :cx="hereSpot.x * 100" :cy="hereSpot.y * 100" rx="3.4" :ry="3.4 * PLAN_ASPECT" />
+              </svg>
+            </div>
+            <button v-if="planZoomable" class="small icon plan-zoom" :title="planFull ? 'Приблизить к пройденному' : 'Показать весь лист'" :aria-label="planFull ? 'Приблизить к пройденному' : 'Показать весь лист'" :aria-pressed="planFull" @click="planFull = !planFull"><component :is="planFull ? Minimize2 : Maximize2" :size="15" aria-hidden="true" /></button>
           </div>
         </div>
         <div v-else class="card tight">

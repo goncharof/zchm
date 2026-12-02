@@ -48,8 +48,9 @@ const visibleHeroes = computed(() => (!narrow.value || shown.value === 'all' ? s
       <h1>Партия</h1>
       <div class="row">
         <label v-if="store.game && !store.online" class="switch-row" title="Текст параграфов скрыт — его читает живой ведущий"><input type="checkbox" class="switch" :checked="store.game.gmMode" @change="store.toggleGm()" /> режим ведущего</label>
-        <button v-if="store.heroes.length" @click="router.push('/shop')">Лавка (снаряжение)</button>
-        <button v-if="store.heroes.length" @click="router.push('/map')">На карту</button>
+        <button v-if="store.heroes.length" @click="router.push('/shop')">Лавка<span class="hide-phone"> (снаряжение)</span></button>
+        <!-- на телефоне «Карта» есть в нижней панели -->
+        <button v-if="store.heroes.length" class="hide-phone" @click="router.push('/map')">На карту</button>
       </div>
   </div>
   <div class="card">

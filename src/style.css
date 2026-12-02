@@ -221,11 +221,11 @@ main.page { max-width: 1200px; margin: 0 auto; padding: 1.1rem 16px 5rem; }
 .badge {
   display: inline-flex; align-items: center; gap: .25rem; font-size: .75rem; font-weight: 550; line-height: 1.4; letter-spacing: .01em;
   padding: .08rem .5rem; border-radius: 3px; border: 1px solid var(--line-2); color: var(--muted); background: rgba(0, 0, 0, .35);
-  text-shadow: none; vertical-align: middle;
+  text-shadow: none; vertical-align: middle; font-family: var(--font);
 }
 .badge.accent { color: var(--blood-2); border-color: rgba(224, 51, 79, .5); background: rgba(196, 30, 58, .1); }
 .chip {
-  display: inline-flex; align-items: center; gap: .3rem; font-size: .8rem; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: .3rem; font-size: .8rem; white-space: nowrap; font-family: var(--font);
   background: var(--surface-2); border: 1px solid var(--line); border-radius: 3px; padding: .2rem .6rem;
 }
 /* полосы жизней, маны и опыта — самоцветы в каменном пазу */
@@ -313,6 +313,12 @@ table.list tr.inv-row td:first-child { width: 100%; }
   .foes.many .monster-card img, .foes.many .foe-ph { display: none; }
   .foes.many .hero-down { display: none; }
 }
+
+/* бой на широком экране: слева противники и под ними журнал, справа герои; на телефоне — противники, герои, журнал */
+.combat-grid { display: grid; gap: 0 1rem; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; grid-template-areas: 'foes heroes' 'log heroes'; align-items: start; }
+.combat-grid > * { min-width: 0; }
+.cg-foes { grid-area: foes; } .cg-heroes { grid-area: heroes; } .cg-log { grid-area: log; }
+.cg-log .log { max-height: 46vh; }
 
 /* ---------- бой: панель раунда, герои, цель ---------- */
 .combat-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.2rem; padding: .8rem 1.05rem; }
@@ -481,6 +487,13 @@ table.shop td:last-child button + button { margin-left: .3rem; }
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5));
 }
 .paragraph-text { font-size: 1.08rem; padding: 1.6rem 1.75rem 1.45rem 1.6rem; margin: .15rem 0 .85rem; }
+/* исходы и ветки параграфа — полоска пергамента: свиток с завитками остаётся основному тексту, а не каждой строке */
+.stage > .paragraph-text {
+  border: none; border-image: none; filter: none; animation: msg-in .22s ease-out;
+  background: linear-gradient(180deg, #ece1c6, var(--parchment) 45%, var(--parchment-2)); border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(90, 60, 20, .4), inset 0 0 16px rgba(120, 85, 40, .22), 0 3px 8px rgba(0, 0, 0, .4);
+  font-size: 1.04rem; padding: .6rem .9rem; margin: .1rem 0 .6rem;
+}
 /* новый параграф разворачивается сверху вниз (обрезка шире блока — завитки и тень не срезаются) */
 .paragraph-text { animation: unroll .42s cubic-bezier(.3, .7, .3, 1); }
 @keyframes unroll { from { clip-path: inset(-30px -40px 100% -30px); opacity: .5; } to { clip-path: inset(-30px -40px -40px -30px); opacity: 1; } }
@@ -517,7 +530,14 @@ table.shop td:last-child button + button { margin-left: .3rem; }
 .plan-wrap .plan-img { display: block; mix-blend-mode: multiply; }
 .plan-wrap .map-svg { border-radius: 3px; }
 /* в пути лист виден сразу (свиток, название, вензель), а рисунок — только там, где партия была: маску задаёт LocationView */
-.plan-here { fill: var(--blood); stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.plan-here { fill: rgba(196, 30, 58, .16); stroke: var(--blood); stroke-width: 2.5; vector-effect: non-scaling-stroke; animation: here 2.4s ease-in-out infinite; }
+@keyframes here { 50% { fill: rgba(196, 30, 58, .34); } }
+/* окно плана: лист приближён к пройденной части и отъезжает по мере пути (размеры и сдвиг задаёт LocationView) */
+.plan-view { position: relative; overflow: hidden; margin: 0 auto; width: min(100%, calc(78vh / var(--hr))); aspect-ratio: 1 / var(--hr); border-radius: 3px; background: var(--parchment); box-shadow: 0 0 0 1px #000, 0 8px 20px rgba(0, 0, 0, .5); transition: aspect-ratio .5s; }
+.plan-view .plan-wrap { display: block; width: 100%; margin: 0; box-shadow: none; border-radius: 0; transform-origin: 0 0; transition: transform .6s cubic-bezier(.3, .7, .3, 1); }
+.plan-view .plan-img { width: 100%; height: auto; max-height: none; margin: 0; border-radius: 0; }
+.plan-zoom { position: absolute; top: 6px; right: 6px; width: 32px; min-height: 32px; background: rgba(15, 21, 18, .82); border-color: var(--line-2); box-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
+@media (pointer: coarse) { .plan-zoom { width: 40px; min-height: 40px; } }
 .exits button { text-align: left; }
 /* командное решение в чате: что предложено, «Согласен» / «Против», отсчёт */
 .decision { margin-top: .4rem; padding: .45rem .6rem; border: 1px solid var(--line); border-left: 3px solid var(--note); border-radius: var(--radius-sm); background: var(--bg-2); }
@@ -884,6 +904,8 @@ main.page, .topbar-inner, .party-bar-inner { padding-left: max(16px, env(safe-ar
   .notice { bottom: calc(var(--tabbar-h) + 12px + var(--safe-b)); }
   .chat-panel { inset: 0; width: auto; border-radius: 0; border: none; top: 0; padding: .7rem 12px calc(.7rem + var(--safe-b)); animation: sheet-in .18s ease-out; }
   .cols.c21, .cols.c11, .cols.side { grid-template-columns: 1fr; }
+  .combat-grid { grid-template-columns: 1fr; grid-template-rows: auto; grid-template-areas: 'foes' 'heroes' 'log'; }
+  .cg-log .log { max-height: 420px; }
   .cols.chat-first > :last-child { order: -1; }
   .hide-sm { display: none !important; }
   .send-lbl { display: none; }
@@ -958,6 +980,14 @@ main.page, .topbar-inner, .party-bar-inner { padding-left: max(16px, env(safe-ar
   table.stack tr { display: block; border-bottom: 1px solid var(--line); padding: .5rem 0; }
   table.stack td { display: block; border: none; padding: .12rem 0; }
   table.stack td[data-label]::before { content: attr(data-label) ': '; color: var(--muted); }
+  /* заклинание — карточкой: название, строка характеристик, описание */
+  table.spells tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .9rem; padding: .7rem 0; }
+  table.spells td.sp-name { flex-basis: 100%; }
+  table.spells td.sp-name b { font-family: var(--font-title); font-weight: 400; font-size: 1.12rem; }
+  table.spells td.sp-fig { font-size: .82rem; color: var(--brass); padding: 0; }
+  table.spells td.sp-fig::before { color: var(--faint); }
+  table.spells td.sp-none { display: none; }
+  table.spells td.sp-text { flex-basis: 100%; font-size: .92rem; padding-top: .3rem; }
 }
 @media (pointer: coarse) {
   button, .btn { min-height: 42px; }
