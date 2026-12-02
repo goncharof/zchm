@@ -53,6 +53,14 @@ async function reward(key: string, give: (h: string) => Promise<boolean>) {
   if (!(await give(h))) { if (full) await store.unclaim(full); return }
   taken.value = new Set([...taken.value, key])
 }
+/** Номер бутылки — пометка ведущего: игрок берёт «бутылку», не зная, что в ней (стр. 16); несколько бутылок — «первую»,
+ *  «вторую» (цифрой не нумеруем: её приняли бы за номер из таблицы бутылок) */
+const NTH = ['первую', 'вторую', 'третью', 'четвёртую', 'пятую', 'шестую']
+function bottleLabel(b: number, i: number): string {
+  if (store.gmTools) return `Взять бутылку (${b})`
+  const many = (props.hints?.bottles?.length ?? 0) > 1
+  return many && NTH[i] ? `Взять ${NTH[i]} бутылку` : 'Взять бутылку'
+}
 async function game() {
   const h = need(); if (!h || !props.place) return
   const r = await store.diceGame(h, props.place)
@@ -93,7 +101,7 @@ const has = computed(() => !!props.hints && Object.values(props.hints).some((v) 
     <router-link v-if="hints?.shop" class="btn small" to="/shop">В лавку</router-link>
     <template v-for="(c, i) in hints?.prices ?? []" :key="'p' + i"><button class="small" :disabled="taken.has('p' + i) || !heroUid || store.hero(heroUid).money < c" :title="heroUid && store.hero(heroUid).money < c ? 'Не хватает монет' : ''" @click="once('p' + i, (h) => store.adjustMoney(h, -c))">Заплатить {{ c }} монет</button></template>
     <template v-for="(c, i) in hints?.coins ?? []" :key="'c' + i"><button class="small" :disabled="isTaken(rewardKey('c', c, hints?.coins, i))" @click="reward(rewardKey('c', c, hints?.coins, i), (h) => store.cmdOk('adjustMoney', h, c))">+{{ c }} монет</button></template>
-    <template v-for="(b, i) in hints?.bottles ?? []" :key="'b' + i"><button class="small" :disabled="isTaken(rewardKey('b', b, hints?.bottles, i))" @click="reward(rewardKey('b', b, hints?.bottles, i), (h) => store.cmdOk('giveItem', h, 'bottle', String(b), 1, false))">Взять бутылку ({{ b }})</button></template>
+    <template v-for="(b, i) in hints?.bottles ?? []" :key="'b' + i"><button class="small" :disabled="isTaken(rewardKey('b', b, hints?.bottles, i))" @click="reward(rewardKey('b', b, hints?.bottles, i), (h) => store.cmdOk('giveItem', h, 'bottle', String(b), 1, false))">{{ bottleLabel(b, i) }}</button></template>
     <button v-if="hints?.artifact" class="small" :disabled="isTaken('art')" @click="reward('art', (h) => store.cmdOk('findArtifact', h))">Найти артефакт (к18)</button>
     <template v-for="(s, i) in hints?.scrolls ?? []" :key="'s' + i"><button class="small" :disabled="isTaken(rewardKey('s', `${s.caster ?? ''}${s.level ?? ''}`, (hints?.scrolls ?? []).map((x) => `${x.caster ?? ''}${x.level ?? ''}`), i))" @click="reward(rewardKey('s', `${s.caster ?? ''}${s.level ?? ''}`, (hints?.scrolls ?? []).map((x) => `${x.caster ?? ''}${x.level ?? ''}`), i), (h) => store.cmdOk('giveScroll', h, s.caster as Caster | undefined, s.level))">Свиток{{ s.caster ? ` ${casterName(s.caster)}а` : '' }}{{ s.level ? ` ${s.level} ур.` : '' }}</button></template>
     <template v-for="(it, i) in hints?.items ?? []" :key="'it' + i"><button class="small" :disabled="isTaken(`i:${it.kind}:${it.id}#${i}`)" @click="reward(`i:${it.kind}:${it.id}#${i}`, (h) => store.cmdOk('giveItem', h, it.kind, it.id, it.qty ?? 1))">Взять: {{ itemName(it) }}{{ (it.qty ?? 1) > 1 ? ` ×${it.qty}` : '' }}</button></template>

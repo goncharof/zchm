@@ -4,7 +4,7 @@ import { Dices, KeyRound } from 'lucide-vue-next'
 import type { BookNode, Paragraph } from '@/types'
 import type { EncounterSpec } from '@/engine/combat'
 import { idx } from '@/data'
-import { canFightHints, deadlyEffect, diceKey, effectLabel, gameLimit, gamesPlayed, hasResult, nodeText, openNodes, paragraphTree, rollOf } from '@/game/tree'
+import { canFightHints, deadlyEffect, diceKey, effectLabel, gameLimit, gamesPlayed, hasResult, nodeText, openNodes, paragraphTree, playerText, rollOf } from '@/game/tree'
 import { useGameStore } from '@/stores/game'
 import ParagraphActions from './ParagraphActions.vue'
 import DieFace from './DieFace.vue'
@@ -29,6 +29,8 @@ const ambushed = ref(new Set<string>())
 watch(P, () => { repeatRoll.value = {}; ambushed.value = new Set() })
 
 const place = (n: BookNode) => `${P.value}:${n.id}`
+/** текст книги на экране: игрокам — без номеров бутылок (герои не знают, что в бутылке), ведущему — как в книге */
+const say = (t: string | undefined) => (store.gmTools ? t ?? '' : playerText(t ?? ''))
 // по книге монстры нападают сами (hints.attack): бой начинается при открытии этапа, пока не выигран и другой бой не идёт
 watch([open, () => store.game?.combat], () => {
   const c = store.game?.combat
@@ -69,7 +71,7 @@ async function choose(c: BookNode) {
     lastEffects.value = { ...lastEffects.value, [c.id]: lines.join(' ') }
   }
   await store.bookMark(place(c), 'open')
-  void store.note(`${props.locName}, § ${props.paragraph.n}: ${c.label ?? 'выбор'}.`)
+  void store.note(`${props.locName}, § ${props.paragraph.n}: ${say(c.label) || 'выбор'}.`)
 }
 const rolled = (n: BookNode) => {
   const k = claimed.value.find((x) => x.startsWith(`${P.value}:${diceKey(n)}:roll=`))
@@ -104,9 +106,9 @@ const npcName = (x: string) => idx.monsterById.get(x)?.name ?? x
 
 <template>
   <div v-for="n in open" :key="n.id" :class="{ stage: n.on !== 'enter' }">
-    <div v-if="head(n)" class="stage-head">{{ head(n) }}</div>
-    <p v-if="nodeText(n)" class="paragraph-text">{{ nodeText(n) }}</p>
-    <p v-if="teaser(n)" class="small muted" style="font-style:italic">{{ n.teaser }}</p>
+    <div v-if="head(n)" class="stage-head">{{ say(head(n)) }}</div>
+    <p v-if="nodeText(n)" class="paragraph-text">{{ say(nodeText(n)) }}</p>
+    <p v-if="teaser(n)" class="small muted" style="font-style:italic">{{ say(n.teaser) }}</p>
     <div v-if="n.npcs?.length" class="row" style="margin-top:.3rem"><span v-for="x in n.npcs" :key="x" class="badge">{{ npcName(x) }}</span></div>
     <ParagraphActions :hints="hints(n)" :hero-uid="heroUid" :place="place(n)" @fight="(s) => emit('fight', s, place(n))" />
     <div v-if="passHolder(n) || n.effects?.length || n.goto !== undefined" class="row" style="margin-top:.45rem">
@@ -127,11 +129,11 @@ const npcName = (x: string) => idx.monsterById.get(x)?.name ?? x
       </template>
     </div>
     <div v-if="n.dice?.repeat && repeatHit(n)" class="stage">
-      <p v-if="nodeText(repeatHit(n)!) || repeatHit(n)!.label" class="paragraph-text">{{ nodeText(repeatHit(n)!) || repeatHit(n)!.label }}</p>
+      <p v-if="nodeText(repeatHit(n)!) || repeatHit(n)!.label" class="paragraph-text">{{ say(nodeText(repeatHit(n)!) || repeatHit(n)!.label) }}</p>
       <ParagraphActions :hints="repeatHit(n)!.hints" :hero-uid="heroUid" :place="place(repeatHit(n)!)" @fight="(s) => emit('fight', s, place(repeatHit(n)!))" />
     </div>
     <div v-if="choices(n).length" class="stage-choices">
-      <button v-for="c in choices(n)" :key="c.id" class="branch-head" @click="choose(c)">▸ {{ c.label }}</button>
+      <button v-for="c in choices(n)" :key="c.id" class="branch-head" @click="choose(c)">▸ {{ say(c.label) }}</button>
     </div>
   </div>
 </template>

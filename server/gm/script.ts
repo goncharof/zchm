@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { idx } from '@/data'
 import type { BookNode, ParagraphHints } from '@/types'
-import { allNodes, canFightHints, deadlyEffect, diceKey, effectLabel, findNode, gameLimit, gamesPlayed, hasResult, nodeFullText, nodeText, openChoices, openNodes, paragraphTree, parentOf, revealedBy, rollOf, stakeLabel } from '@/game/tree'
+import { allNodes, canFightHints, deadlyEffect, diceKey, effectLabel, findNode, gameLimit, gamesPlayed, hasResult, nodeFullText, nodeText, openChoices, playerText, openNodes, paragraphTree, parentOf, revealedBy, rollOf, stakeLabel } from '@/game/tree'
 import type { Hero } from '@/engine/model'
 import { hasWard, isConscious } from '@/engine/character'
 import { UNDEAD } from '@/engine/combat'
@@ -99,10 +99,8 @@ function treeAt(loc: string, n: number): BookNode | undefined {
   return p ? paragraphTree(p) : undefined
 }
 
-/** Номер бутылки в тексте книги — пометка ведущего: герои видят просто бутылку, а что в ней, узнают заклинанием
- *  «Идентификация предметов», распознавателем (только «опасна или нет») или выпив. Игрокам текст книги показывается
- *  с «(бутылка)» вместо «(5)» */
-const shown = (t: string) => t.replace(/\(([1-6])\)/g, '(бутылка)')
+/** Игрокам текст книги показывается без номеров бутылок (src/game/tree.ts, playerText) */
+const shown = playerText
 
 /** Текст этапа для чата: «условие — текст» (у исхода броска — выпавшие числа), без пометок ведущего */
 function nodeSay(node: BookNode): string {
