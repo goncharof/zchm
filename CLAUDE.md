@@ -44,6 +44,7 @@ pnpm data:world     # → src/data/world.json + public/img/map/world.jpg
 pnpm data:rules     # → src/data/{classes,weapons,armor,items,artifacts,spells,rules}.json
 pnpm data:lore      # → src/data/lore.json (Книга Сумерек)
 pnpm data:brand     # source/pdf → src/assets/brand/{scroll.png,flourish.png,frieze.jpg} (свиток, вензель, каменный фриз для оформления)
+pnpm data:plan-boxes # public/img/locations + tools/plans → tools/plan_boxes.json (контуры помещений на планах; после — pnpm data:plans)
 pnpm data:plans     # tools/plans/<локация>.json → src/data/plans.json (графы помещений; проверка разметки: tsx tools/build_plans.ts --check <id>)
 pnpm exec tsx tools/plan_text.ts <id>   # начало текста каждого параграфа локации — помощник разметки плана
 node tools/qa/screens.mjs [url] [outDir]  # при запущенном pnpm dev: проход по экранам в Chrome, скриншоты desktop/mobile в tools/qa/out, отчёт об ошибках и горизонтальной прокрутке
