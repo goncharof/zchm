@@ -61,7 +61,8 @@ const current = (chat: ChatMessage[], id: string) => chat.find((m) => m.id === i
 
 describe('командные решения', () => {
   it('молчание — согласие: предложение срабатывает само, когда отсчёт кончился', async () => {
-    const t = await table(250)
+    // отсчёт с запасом: при полном прогоне (десятки файлов разом) 250 мс истекали раньше, чем тест успевал взглянуть на предложение
+    const t = await table(900)
     const gate = t.enter().choices![0]
     await t.guest.c.choose(t.enter().id, gate.id)
     // предложение видно обоим, идёт отсчёт, партия ещё у входа
