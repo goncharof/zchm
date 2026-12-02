@@ -7,6 +7,7 @@ import { useGameStore } from '@/stores/game'
 import LogPanel from '@/components/LogPanel.vue'
 import OnlinePanel from '@/components/OnlinePanel.vue'
 import HowToPlay from '@/components/HowToPlay.vue'
+import FinaleScroll from '@/components/FinaleScroll.vue'
 import { roomOpen, savesOpen } from '@/ui/dialogs'
 import type { RecentRoom } from '@/net/client'
 
@@ -62,8 +63,8 @@ async function newGame() {
       <div class="series">серия «Долина Тмамрак» · первая российская настольная ролевая игра, 1997</div>
       <p class="book-text">Группа искателей приключений отправляется в далёкий путь. Их задача — добраться до цитадели Чёрного мага, расправиться с ним и не дать силам Хаоса хлынуть в мир через Ворота Инкардагот.</p>
       <p v-if="!store.started" class="muted small">Движок ведёт механику: героев, кубики, бой, магию, лавку и опыт. Книга Жизни читается по локациям, а ведущим может быть ИИ, кто-то из игроков или никто.</p>
-      <div v-if="store.game?.victory" class="card tight" style="border-color:var(--ok)"><b>Победа!</b> {{ store.game.victory.heroName }} сразил Чёрного мага на {{ store.game.victory.day }}-й день. Ворота Инкардагот остались закрыты.</div>
-      <div v-if="allDead" class="card tight" style="border-color:var(--danger)"><b>Партия погибла.</b> Жрец мог бы оживить павших, но жрецов не осталось. Начните новую партию или загрузите сохранение.</div>
+      <FinaleScroll v-if="store.game?.victory" title="Победа!" tone="victory">{{ store.game.victory.heroName }} сразил Чёрного мага на {{ store.game.victory.day }}-й день. Ворота Инкардагот остались закрыты.</FinaleScroll>
+      <FinaleScroll v-if="allDead" title="Партия погибла" tone="defeat">Жрец мог бы оживить павших, но жрецов не осталось. Начните новую партию или загрузите сохранение.</FinaleScroll>
       <div class="cta">
         <button v-if="store.started" class="primary cta-main" @click="continueGame"><span>Продолжить</span><small>{{ store.online ? `комната ${store.room?.code} · ` : '' }}день {{ store.game?.day }} · {{ where }}</small></button>
         <button v-if="lastRoom" class="cta-main" :class="{ primary: !store.started }" :disabled="store.connecting" @click="resume(lastRoom)"><span>Вернуться за стол</span><small>комната {{ lastRoom.code }}{{ lastRoom.day ? ` · день ${lastRoom.day}` : '' }}{{ lastRoom.heroes ? ` · ${lastRoom.heroes}` : '' }}</small></button>
@@ -77,6 +78,7 @@ async function newGame() {
       </div>
     </div>
   </section>
+  <div class="flourish wide" aria-hidden="true" />
 
   <div class="cols c11">
     <div>

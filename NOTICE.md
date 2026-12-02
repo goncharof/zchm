@@ -23,6 +23,8 @@ digitisation freely. Commercial use needs the author's separate permission.
 - `tools/plans/` и `src/data/plans.json` — разметка планов локаций (связи помещений по рисункам планов);
 - `public/img/bestiary`, `public/img/locations`, `public/img/map`, `public/img/brand` и `public/icons` —
   иллюстрации, планы локаций, карта мира, логотип и обложка с коробки, значки приложения;
+- `src/assets/brand` — картинки оформления, собранные из оцифровки: свиток со страницы Книги Жизни, вензель со
+  щитом с подножия её страниц, полоса каменной рамки с крышки коробки;
 - `docs/img/` — снимки экрана с этими материалами; `docs/RULES.md` — конспект Инструкции.
 
 На каких условиях они здесь:

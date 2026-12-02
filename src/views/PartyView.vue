@@ -44,16 +44,16 @@ const visibleHeroes = computed(() => (!narrow.value || shown.value === 'all' ? s
 </script>
 
 <template>
-  <div class="card">
-    <div class="row between">
+  <div class="row between" style="margin-bottom:.6rem">
       <h1>Партия</h1>
       <div class="row">
         <label v-if="store.game && !store.online" class="switch-row" title="Текст параграфов скрыт — его читает живой ведущий"><input type="checkbox" class="switch" :checked="store.game.gmMode" @change="store.toggleGm()" /> режим ведущего</label>
         <button v-if="store.heroes.length" @click="router.push('/shop')">Лавка (снаряжение)</button>
         <button v-if="store.heroes.length" @click="router.push('/map')">На карту</button>
       </div>
-    </div>
-    <div v-if="canChooseStart && startNodes.length && store.game" class="row" style="margin-top:.5rem">
+  </div>
+  <div class="card">
+    <div v-if="canChooseStart && startNodes.length && store.game" class="row">
       <label>Стартовая точка</label>
       <select :value="store.game.worldNodeId" @change="store.setStart(($event.target as HTMLSelectElement).value)"><option v-for="n in startNodes" :key="n.id" :value="n.id">{{ n.name }}</option></select>
     </div>

@@ -108,7 +108,7 @@ function enter(locationId: string) {
         <button v-for="n in shownNodes" :key="n.id" class="map-node"
           :class="{ junction: !n.locationId, current: n.id === current?.id, selected: n.id === selectedId, visited: isVisited(n.locationId), 'anchor-left': !!n.locationId && n.x < 0.14, 'anchor-right': !!n.locationId && n.x > 0.86 }"
           :style="{ left: n.x * 100 + '%', top: n.y * 100 + '%' }" :title="n.name" @click="selectedId = n.id">
-          <template v-if="n.locationId">{{ n.name }}<span v-if="isVisited(n.locationId)" class="visited-mark"> ✓</span></template>
+          <span v-if="n.locationId" class="map-name">{{ n.name }}<span v-if="isVisited(n.locationId)" class="visited-mark"> ✓</span></span>
         </button>
       </div>
       </div>

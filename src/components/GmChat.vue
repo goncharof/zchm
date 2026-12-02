@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ChatMessage } from '@/net/protocol'
 import { SendHorizontal, Volume2, VolumeX } from 'lucide-vue-next'
 import { useGameStore } from '@/stores/game'
+import GlyphLabel from '@/components/GlyphLabel.vue'
 import { onVoicesChanged, russianVoices, saveSpeechPrefs, speak, speaking, speechPrefs, speechSupported, stopSpeaking } from '@/ui/speech'
 
 /** Стол: рассказ ведущего, реплики игроков, сообщения игры */
@@ -108,7 +109,7 @@ async function send() {
         <div class="gm-author">{{ m.author }}<span v-if="m.from === 'player' && ai && !m.toGm" class="muted"> · игрокам</span></div>
         <div class="gm-text">{{ m.text }}</div>
         <div v-if="m.choices?.length" class="row" style="margin-top:.35rem">
-          <button v-for="c in m.choices" :key="c.id" class="small" :class="{ primary: !m.used?.includes(c.id) && c.label.startsWith('▸'), voted: myVote(m, c.id) }" :disabled="m.used?.includes(c.id)" :title="m.votes?.[c.id]?.length ? `Голоса: ${m.votes[c.id].map((v) => v.name).join(', ')}` : ''" @click="store.choose(m.id, c.id)">{{ c.label }}<span v-if="m.votes?.[c.id]?.length" class="vote-count"> · {{ m.votes[c.id].length }}</span></button>
+          <button v-for="c in m.choices" :key="c.id" class="small" :class="{ primary: !m.used?.includes(c.id) && c.label.startsWith('▸'), voted: myVote(m, c.id) }" :disabled="m.used?.includes(c.id)" :title="m.votes?.[c.id]?.length ? `Голоса: ${m.votes[c.id].map((v) => v.name).join(', ')}` : ''" @click="store.choose(m.id, c.id)"><GlyphLabel :label="c.label" /><span v-if="m.votes?.[c.id]?.length" class="vote-count"> · {{ m.votes[c.id].length }}</span></button>
         </div>
         <div v-if="decision(m)" class="decision">
           <div class="small"><b>Решение команды:</b> «{{ decision(m)!.label }}» — {{ decision(m)!.by }}<span v-if="decision(m)!.others.length">; ещё предложено: {{ decision(m)!.others.join('; ') }}</span><span v-if="decision(m)!.against">. Против: {{ decision(m)!.against }}</span>.</div>

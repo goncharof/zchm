@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { Dices, KeyRound } from 'lucide-vue-next'
 import type { BookNode, Paragraph } from '@/types'
 import type { EncounterSpec } from '@/engine/combat'
 import { idx } from '@/data'
 import { canFightHints, deadlyEffect, diceKey, effectLabel, gameLimit, gamesPlayed, hasResult, nodeText, openNodes, paragraphTree, rollOf } from '@/game/tree'
 import { useGameStore } from '@/stores/game'
 import ParagraphActions from './ParagraphActions.vue'
+import DieFace from './DieFace.vue'
 
 /** Параграф по этапам (одиночная игра и живой ведущий): открытые этапы с их действиями и невыбранные варианты.
  *  Исходы боя, проверки удачи и броска по списку открываются сами — по отметкам прохождения в state.claimed */
@@ -20,6 +22,8 @@ const open = computed(() => openNodes(tree.value, P.value, claimed.value))
 const openIds = computed(() => new Set(open.value.map((n) => n.id)))
 /** последний бросок списка «для каждого» (его исходы не открываются этапами, а показываются здесь) */
 const repeatRoll = ref<Record<string, number>>({})
+/** номер броска «на каждый»: кубик перекатывается заново и при том же выпавшем числе */
+const rollSeq = ref(0)
 /** этапы, где бой уже начат сам (нападение по книге) — за этот показ параграфа второй раз не начинается */
 const ambushed = ref(new Set<string>())
 watch(P, () => { repeatRoll.value = {}; ambushed.value = new Set() })
@@ -81,7 +85,7 @@ async function roll(n: BookNode) {
   const r = await store.rollDie(d.sides, `${props.locName}, § ${props.paragraph.n}`)
   if (r === undefined) return
   // бросок по списку — один раз (иначе перебрасывали бы до награды); список «для каждого» — сколько угодно
-  if (d.repeat) { repeatRoll.value = { ...repeatRoll.value, [n.id]: r }; return }
+  if (d.repeat) { repeatRoll.value = { ...repeatRoll.value, [n.id]: r }; rollSeq.value++; return }
   await store.claim(`${P.value}:${diceKey(n)}:roll=${r}`)
 }
 const teaser = (n: BookNode) => n.teaser && !hasResult(P.value, n.id, claimed.value, 'won')
@@ -106,16 +110,21 @@ const npcName = (x: string) => idx.monsterById.get(x)?.name ?? x
     <div v-if="n.npcs?.length" class="row" style="margin-top:.3rem"><span v-for="x in n.npcs" :key="x" class="badge">{{ npcName(x) }}</span></div>
     <ParagraphActions :hints="hints(n)" :hero-uid="heroUid" :place="place(n)" @fight="(s) => emit('fight', s, place(n))" />
     <div v-if="passHolder(n) || n.effects?.length || n.goto !== undefined" class="row" style="margin-top:.45rem">
-      <button v-if="passHolder(n)" class="small" @click="store.bookMark(place(n), 'ok')">🗝 Открыть: {{ idx.itemById.get(n.passWith!)?.name }} ({{ passHolder(n)!.name }})</button>
+      <button v-if="passHolder(n)" class="small" @click="store.bookMark(place(n), 'ok')"><KeyRound :size="15" aria-hidden="true" />Открыть: {{ idx.itemById.get(n.passWith!)?.name }} ({{ passHolder(n)!.name }})</button>
       <button v-if="n.effects?.length && !effectsDone(n)" class="small danger" @click="applyEffects(n)">Последствия: {{ effects(n) }}</button>
       <span v-else-if="n.effects?.length" class="small muted">Последствия применены: {{ lastEffects[n.id] ?? effects(n) }}</span>
       <button v-if="n.goto !== undefined" class="small" @click="emit('goto', n.goto!)">Перейти в помещение {{ n.goto }} →</button>
     </div>
     <div v-if="n.dice" class="row" style="margin-top:.45rem">
       <button class="small primary" :disabled="!n.dice.repeat && rolled(n) !== null" @click="roll(n)">
-        {{ !n.dice.repeat && rolled(n) !== null ? `Брошено: ${rolled(n)}` : `🎲 Бросить к${n.dice.sides}${n.dice.repeat ? ' (на каждый)' : ''}` }}
+        <template v-if="!n.dice.repeat && rolled(n) !== null">Брошено: {{ rolled(n) }}</template>
+        <template v-else><Dices :size="15" aria-hidden="true" />Бросить к{{ n.dice.sides }}{{ n.dice.repeat ? ' (на каждый)' : '' }}</template>
       </button>
-      <span v-if="n.dice.repeat && repeatRoll[n.id] !== undefined" class="small">Выпало <b>{{ repeatRoll[n.id] }}</b>{{ repeatHit(n) ? '' : ': ничего не происходит' }}</span>
+      <DieFace v-if="!n.dice.repeat && rolled(n) !== null" :sides="n.dice.sides" :value="rolled(n)!" :size="32" />
+      <template v-if="n.dice.repeat && repeatRoll[n.id] !== undefined">
+        <DieFace :key="rollSeq" :sides="n.dice.sides" :value="repeatRoll[n.id]" :size="32" />
+        <span class="small">Выпало <b>{{ repeatRoll[n.id] }}</b>{{ repeatHit(n) ? '' : ': ничего не происходит' }}</span>
+      </template>
     </div>
     <div v-if="n.dice?.repeat && repeatHit(n)" class="stage">
       <p v-if="nodeText(repeatHit(n)!) || repeatHit(n)!.label" class="paragraph-text">{{ nodeText(repeatHit(n)!) || repeatHit(n)!.label }}</p>
@@ -129,6 +138,7 @@ const npcName = (x: string) => idx.monsterById.get(x)?.name ?? x
 
 <style scoped>
 .stage { margin: .6rem 0; border-left: 3px solid var(--blood-2); padding-left: .7rem; }
-.stage-head { font-weight: 600; color: var(--ink); margin-bottom: .2rem; }
+/* выбранная ветка — строка Книги: её шрифтом */
+.stage-head { font-family: var(--font-book); font-size: 1.04rem; font-weight: 700; color: var(--ink); margin-bottom: .3rem; }
 .stage-choices { display: flex; flex-direction: column; gap: .35rem; margin-top: .6rem; }
 </style>

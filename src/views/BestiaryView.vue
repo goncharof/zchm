@@ -42,7 +42,7 @@ const EXTRA: Record<string, string> = { petrify: 'окаменение', freeze:
   <div class="grid" style="grid-template-columns: repeat(auto-fill, minmax(150px, 1fr))">
     <div v-for="m in list" :key="m.id" class="card tight" style="cursor:pointer" @click="open = m">
       <img class="thumb" :src="base + m.image" :alt="m.name" loading="lazy" />
-      <div style="margin-top:.4rem"><b>{{ m.name }}</b></div>
+      <div class="monster-name">{{ m.name }}</div>
       <div class="small muted" v-if="m.level !== undefined">ур. {{ m.level }} · защита {{ m.defense ?? '—' }} · жизни {{ m.lives ?? '—' }}</div>
       <div class="small muted" v-else>персонаж</div>
     </div>

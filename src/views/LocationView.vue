@@ -9,6 +9,7 @@ import type { EncounterSpec } from '@/engine/combat'
 import { SERVICES } from '@/engine/world'
 import { useGameStore } from '@/stores/game'
 import MonsterPicker from '@/components/MonsterPicker.vue'
+import FinaleScroll from '@/components/FinaleScroll.vue'
 import ParagraphActions from '@/components/ParagraphActions.vue'
 import BookStages from '@/components/BookStages.vue'
 import { reminders } from '@/game/referee'
@@ -75,12 +76,30 @@ const backLabel = (n: number) => (isYard(n) ? roomOf(plan.value!, n)?.kind ?? '�
 const visitedCount = computed(() => visited.value.filter((n) => n > 0).length)
 /** куда можно вернуться: помещения, где партия уже была */
 const back = computed(() => [...visited.value].filter((n) => n !== room.value).sort((a, b) => a - b))
-/** просветы в тумане над планом: помещения, где партия была; координаты — проценты ширины и высоты картинки */
+/** где план открыт: помещения, где партия была; координаты — проценты ширины и высоты картинки */
 const PLAN_ASPECT = 1087 / 1654
 const spots = computed(() => {
   if (!walk.value || !plan.value) return []
   const big = /площад|двор|улиц|полян|озер|мор|берег|поле/
   return visited.value.map((n) => roomOf(plan.value!, n)).filter((r) => !!r).map((r) => { const rx = big.test(r!.kind) ? 12 : 8; return { n: r!.n, x: r!.x * 100, y: r!.y * 100, rx, ry: rx * PLAN_ASPECT } })
+})
+/**
+ * План в тумане — лист из Книги, на котором рисунок проступает по мере пути: маска на картинке оставляет рамку-свиток,
+ * название и вензель, а из рисунка — только места, где партия была (туманом-заливкой лист был бы чёрным прямоугольником).
+ * Поля листа: на всех 14 планах рисунок лежит в 11,9–87,7 % ширины и 15,3–87,1 % высоты, название — выше 12,1 %,
+ * вензель — ниже 90 %.
+ */
+const PLAN_MARGIN = { top: 13.5, right: 9.5, bottom: 11.2, left: 9.5 }
+const planMask = computed(() => {
+  const band = 'linear-gradient(#000 0 0)'
+  const mask = [
+    `${band} top / 100% ${PLAN_MARGIN.top}% no-repeat`,
+    `${band} bottom / 100% ${PLAN_MARGIN.bottom}% no-repeat`,
+    `${band} left / ${PLAN_MARGIN.left}% 100% no-repeat`,
+    `${band} right / ${PLAN_MARGIN.right}% 100% no-repeat`,
+    ...spots.value.map((s) => `radial-gradient(ellipse ${s.rx}% ${s.ry}% at ${s.x}% ${s.y}%, #000 60%, transparent 100%)`),
+  ].join(', ')
+  return { mask, WebkitMask: mask }
 })
 const hereSpot = computed(() => (walk.value && plan.value ? roomOf(plan.value, room.value) ?? null : null))
 /** ведущему: связи помещений поверх плана — чтобы разметку (tools/plans) можно было проверить глазами */
@@ -208,7 +227,7 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
       </div>
     </div>
     <div v-if="store.game?.combat && !store.game.combat.finished" class="card tight row between">
-      <span><b>⚔ Идёт бой</b> — противники ждут на экране боя.</span>
+      <span><b>Идёт бой</b> — противники ждут на экране боя.</span>
       <router-link class="btn small danger" to="/combat">На экран боя</router-link>
     </div>
     <div v-if="notes.length" class="card tight small"><b>Напоминание:</b> {{ notes.join(' ') }}</div>
@@ -245,17 +264,9 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
       <div v-if="planSrc" class="loc-plan">
         <div v-if="walk" class="card tight">
           <div class="plan-wrap">
-            <img class="plan-img" :src="planSrc" :alt="`План: ${loc.name}`" />
-            <svg class="map-svg map-fog" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <defs>
-                <radialGradient id="plan-hole"><stop offset="0" stop-color="#000" /><stop offset=".6" stop-color="#000" /><stop offset="1" stop-color="#000" stop-opacity="0" /></radialGradient>
-                <mask id="plan-mask">
-                  <rect width="100" height="100" fill="#fff" />
-                  <ellipse v-for="s in spots" :key="s.n" :cx="s.x" :cy="s.y" :rx="s.rx" :ry="s.ry" fill="url(#plan-hole)" />
-                </mask>
-              </defs>
-              <rect class="fog-fill" width="100" height="100" mask="url(#plan-mask)" />
-              <ellipse v-if="hereSpot" class="plan-here" :cx="hereSpot.x * 100" :cy="hereSpot.y * 100" rx="2.6" :ry="2.6 * PLAN_ASPECT" />
+            <img class="plan-img fogged" :style="planMask" :src="planSrc" :alt="`План: ${loc.name}`" />
+            <svg v-if="hereSpot" class="map-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <ellipse class="plan-here" :cx="hereSpot.x * 100" :cy="hereSpot.y * 100" rx="2.6" :ry="2.6 * PLAN_ASPECT" />
             </svg>
           </div>
         </div>
@@ -267,7 +278,7 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
               <ellipse v-for="r in plan.rooms" :key="r.n" :cx="r.x * 100" :cy="r.y * 100" rx=".55" :ry=".55 * PLAN_ASPECT" class="plan-dot" />
             </svg>
           </div>
-          <label v-if="plan && tools" class="row small" style="gap:.4rem;margin-top:.4rem"><input v-model="showLinks" type="checkbox" /> показать связи помещений (красные — двери и лестницы, зелёные — открытые проходы)</label>
+          <label v-if="plan && tools" class="switch-row" style="margin-top:.4rem"><input v-model="showLinks" type="checkbox" class="switch" /><span>показать связи помещений (красные — двери и лестницы, зелёные — открытые проходы)</span></label>
         </div>
       </div>
       <div ref="textCol" class="loc-text">
@@ -305,8 +316,8 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
           <div v-if="isFinal" class="card tight" style="border-color:var(--accent);margin-top:.6rem">
             <h3>Схватка с Чёрным магом</h3>
             <p class="small muted">Попасть в мага — бросок удачи 15. При промахе маг бросает огненный шар: удача 11, иначе −1к18 жизней. Попадание — победа.</p>
-            <div v-if="store.game?.victory"><b>Победа!</b> {{ store.game.victory.heroName }} сразил Чёрного мага на {{ store.game.victory.day }}-й день.</div>
-            <button v-else class="primary" @click="finalAttack">⚔ Атаковать Чёрного мага (удача 15)</button>
+            <FinaleScroll v-if="store.game?.victory" title="Победа!" tone="victory">{{ store.game.victory.heroName }} сразил Чёрного мага на {{ store.game.victory.day }}-й день. Ворота Инкардагот остались закрыты.</FinaleScroll>
+            <button v-else class="primary" @click="finalAttack"><Swords :size="16" aria-hidden="true" />Атаковать Чёрного мага (удача 15)</button>
             <p v-if="lastFinal" class="small" style="color:var(--note);margin:.3rem 0 0">{{ lastFinal }}</p>
             <div class="row" style="margin-top:.4rem"><button class="small" @click="fountain">Выпить из фонтана (все жизни и мана)</button></div>
           </div>
@@ -332,6 +343,8 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
               <button class="small" @click="lives(3)">+3 жизни</button>
             </div>
           </details>
+          <!-- как на странице Книги: вензель со щитом внизу, в щите — номер -->
+          <div class="flourish" aria-hidden="true"><span>{{ paragraph.n }}</span></div>
         </div>
       </div>
     </div>

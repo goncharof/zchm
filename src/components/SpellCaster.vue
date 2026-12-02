@@ -49,7 +49,7 @@ function cast() {
     <select v-model="form.spellId" class="small">
       <option value="">Заклинание…</option>
       <option v-for="s in spells" :key="s.id" :value="s.id">{{ s.level }} ур. {{ s.name }} ({{ resolveCost(s, hero, form.param) }} маны)</option>
-      <option v-for="x in scrolls" :key="x.uid" :value="`scroll:${x.uid}`">📜 {{ x.spell.level }} ур. {{ x.spell.name }} (свиток, один раз)</option>
+      <option v-for="x in scrolls" :key="x.uid" :value="`scroll:${x.uid}`">Свиток: {{ x.spell.level }} ур. {{ x.spell.name }} (один раз)</option>
     </select>
     <select v-if="spell && needsHeroTarget(spell)" v-model="form.targetHeroUid" class="small">
       <option v-for="x in store.heroes" :key="x.uid" :value="x.uid">{{ x.name }}</option>

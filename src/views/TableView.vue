@@ -2,6 +2,7 @@
 import LogPanel from '@/components/LogPanel.vue'
 import GmPanel from '@/components/GmPanel.vue'
 import { computed } from 'vue'
+import { Swords } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '@/stores/game'
 import GmChat from '@/components/GmChat.vue'
@@ -28,7 +29,7 @@ const side = computed(() => liveGm.value || !!store.game?.log.length)
       <div class="row between" style="margin-bottom:.4rem">
         <h1>За столом</h1>
         <div class="row">
-          <router-link v-if="store.combat" class="btn" to="/combat" style="color:var(--danger)">⚔ К бою</router-link>
+          <router-link v-if="store.combat" class="btn" to="/combat" style="color:var(--danger)"><Swords :size="16" aria-hidden="true" />К бою</router-link>
           <button title="Код и ссылка, игроки, режим ведущего, «Отложить игру»" @click="roomOpen = true">Комната {{ store.room?.code }}</button>
         </div>
       </div>

@@ -18,9 +18,12 @@ import '@fontsource/old-standard-tt/latin-400.css'
 import '@fontsource/old-standard-tt/cyrillic-400-italic.css'
 import '@fontsource/old-standard-tt/cyrillic-700.css'
 import './style.css'
+import scrollUrl from './assets/brand/scroll.png'
 import { watchForUpdates } from './ui/version'
 
 createApp(App).use(createPinia()).use(router).mount('#app')
+// рамка-свиток нужна только на экране локации: запрашиваем её сразу, чтобы она попала в кэш для игры без сети
+new Image().src = scrollUrl
 watchForUpdates()
 
 // офлайн-режим и установка на телефон (только в сборке)

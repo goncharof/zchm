@@ -30,8 +30,8 @@ function usable(wId: string) {
 </script>
 
 <template>
+  <h1>Лавка и трактир</h1>
   <div class="card">
-    <h1>Лавка и трактир</h1>
     <!-- покупатель — плашкой с портретом и монетами: одно касание вместо выпадающего списка -->
     <div v-if="mine.length && tab !== 'sell' && tab !== 'tavern'" class="buyers" role="group" aria-label="Покупатель">
       <span class="small muted">Покупает</span>

@@ -80,7 +80,7 @@ async function run(label, viewport, touch = false) {
   await page.locator('.exits button').first().click()
   await page.waitForTimeout(300)
   await shot('07-location')
-  if (!(await page.locator('.plan-wrap .map-fog').count())) problems.push(`[${label}] план локации открыт игроку целиком`)
+  if (!(await page.locator('.plan-wrap .plan-img.fogged').count())) problems.push(`[${label}] план локации открыт игроку целиком`)
   for (const name of ['Отметить пройденным', 'Дальше →', 'Произвольный бой', 'Весь текст']) {
     if (await page.getByRole('button', { name }).count()) problems.push(`[${label}] игроку видна кнопка обхода «${name}»`)
   }
@@ -112,7 +112,7 @@ async function run(label, viewport, touch = false) {
     const monsters = page.getByRole('button', { name: 'Ход монстров' })
     if (await monsters.count()) { await monsters.click(); continue }
     const melee = page.getByRole('button', { name: 'Сойтись вплотную' })
-    const attack = page.locator('button.primary', { hasText: /⚔|🏹/ }).first()
+    const attack = page.locator('button.primary.attack').first()
     if (await attack.count() && await attack.isEnabled()) { await attack.click(); continue }
     const skip = page.getByRole('button', { name: 'Пропустить' }).first()
     if (await melee.count() && !(await attack.count())) { await melee.click(); continue }
