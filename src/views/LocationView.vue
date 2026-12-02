@@ -76,13 +76,39 @@ const backLabel = (n: number) => (isYard(n) ? roomOf(plan.value!, n)?.kind ?? '�
 const visitedCount = computed(() => visited.value.filter((n) => n > 0).length)
 /** куда можно вернуться: помещения, где партия уже была */
 const back = computed(() => [...visited.value].filter((n) => n !== room.value).sort((a, b) => a - b))
-/** где план открыт: помещения, где партия была; координаты — проценты ширины и высоты картинки */
+/** где план открыт: помещения, где партия была, и пути между ними; координаты — проценты ширины и высоты картинки */
 const PLAN_ASPECT = 1087 / 1654
-const spots = computed(() => {
-  if (!walk.value || !plan.value) return []
-  const big = /площад|двор|улиц|полян|озер|мор|берег|поле/
-  return visited.value.map((n) => roomOf(plan.value!, n)).filter((r) => !!r).map((r) => { const rx = big.test(r!.kind) ? 12 : 8; return { n: r!.n, x: r!.x * 100, y: r!.y * 100, rx, ry: rx * PLAN_ASPECT } })
+const opened = computed(() => {
+  const pl = plan.value
+  const rects: string[] = [], spots: string[] = []
+  if (!walk.value || !pl) return { rects, spots }
+  const seen = new Set(visited.value)
+  const f = (v: number) => +v.toFixed(2)
+  // расстояния — в процентах ширины листа (по высоте процент длиннее в 1/PLAN_ASPECT раза)
+  const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot((a.x - b.x) * 100, ((a.y - b.y) * 100) / PLAN_ASPECT)
+  const spot = (x: number, y: number, r: number) => spots.push(`<ellipse cx='${f(x * 100)}' cy='${f(y * 100)}' rx='${f(r)}' ry='${f(r * PLAN_ASPECT)}' fill='url(%23g)'/>`)
+  for (const r of pl.rooms) {
+    if (!seen.has(r.n)) continue
+    if (r.box) {
+      // помещение с замкнутыми стенами открывается целиком и точно по стенам
+      rects.push(`<rect x='${f(r.box[0] * 100)}' y='${f(r.box[1] * 100)}' width='${f((r.box[2] - r.box[0]) * 100)}' height='${f((r.box[3] - r.box[1]) * 100)}'/>`)
+    } else {
+      // улица, двор, пещера: пятно тем шире, чем дальше до ближайшего соседа — номер соседнего непройденного помещения
+      // в него не попадает
+      const near = Math.min(...pl.rooms.filter((o) => o.n !== r.n).map((o) => dist(r, o)))
+      spot(r.x, r.y, Math.max(7, Math.min(15, near * 0.92)))
+    }
+    // путь между двумя пройденными соседними помещениями тоже открыт: дорога от двери до двери не обрывается
+    for (const e of r.exits) {
+      const o = roomOf(pl, e.to)
+      if (!o || !seen.has(o.n) || o.n < r.n) continue
+      const steps = Math.max(1, Math.round(dist(r, o) / 5))
+      for (let i = 1; i < steps + 1; i++) spot(r.x + ((o.x - r.x) * i) / (steps + 1), r.y + ((o.y - r.y) * i) / (steps + 1), 5)
+    }
+  }
+  return { rects, spots }
 })
+const hereSpot = computed(() => (walk.value && plan.value ? roomOf(plan.value, room.value) ?? null : null))
 /**
  * План в тумане — лист из Книги, на котором рисунок проступает по мере пути: маска на картинке оставляет рамку-свиток,
  * название и вензель, а из рисунка — только места, где партия была (туманом-заливкой лист был бы чёрным прямоугольником).
@@ -91,17 +117,14 @@ const spots = computed(() => {
  */
 const PLAN_MARGIN = { top: 13.5, right: 9.5, bottom: 11.2, left: 9.5 }
 const planMask = computed(() => {
-  const band = 'linear-gradient(#000 0 0)'
-  const mask = [
-    `${band} top / 100% ${PLAN_MARGIN.top}% no-repeat`,
-    `${band} bottom / 100% ${PLAN_MARGIN.bottom}% no-repeat`,
-    `${band} left / ${PLAN_MARGIN.left}% 100% no-repeat`,
-    `${band} right / ${PLAN_MARGIN.right}% 100% no-repeat`,
-    ...spots.value.map((s) => `radial-gradient(ellipse ${s.rx}% ${s.ry}% at ${s.x}% ${s.y}%, #000 60%, transparent 100%)`),
-  ].join(', ')
+  const m = PLAN_MARGIN
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'>`
+    + `<defs><radialGradient id='g'><stop offset='.62'/><stop offset='1' stop-opacity='0'/></radialGradient></defs>`
+    + `<path d='M0 0H100V${m.top}H0ZM0 ${100 - m.bottom}H100V100H0ZM0 0H${m.left}V100H0ZM${100 - m.right} 0H100V100H${100 - m.right}Z'/>`
+    + opened.value.rects.join('') + opened.value.spots.join('') + '</svg>'
+  const mask = `url("data:image/svg+xml,${svg.replace(/</g, '%3C').replace(/>/g, '%3E')}") center / 100% 100% no-repeat`
   return { mask, WebkitMask: mask }
 })
-const hereSpot = computed(() => (walk.value && plan.value ? roomOf(plan.value, room.value) ?? null : null))
 /** ведущему: связи помещений поверх плана — чтобы разметку (tools/plans) можно было проверить глазами */
 const showLinks = ref(false)
 const planLinks = computed(() => {
@@ -292,7 +315,7 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
             <GmChat height="40vh" />
           </template>
         </div>
-        <div v-else-if="!paragraph" class="card muted">{{ !walk ? 'Выберите номер параграфа.' : isYard(room) ? `${hereTitle} Здесь тихо — выберите, куда идти дальше.` : 'Партия у входа в локацию. Выберите, куда идти.' }}</div>
+        <div v-else-if="!paragraph" class="card empty">{{ !walk ? 'Выберите номер параграфа.' : isYard(room) ? `${hereTitle} Здесь тихо — выберите, куда идти дальше.` : 'Партия у входа в локацию. Выберите, куда идти.' }}</div>
         <div v-else class="card">
           <div class="row between">
             <h2>§ {{ paragraph.n }} <HintTip v-if="staged && !fullText && (!gm || revealed)" label="Как читать параграф">Варианты со стрелкой — выбор партии. Исходы боя, проверки удачи и броска откроются сами.</HintTip></h2>

@@ -1,5 +1,6 @@
 // Планы локаций: ручная разметка tools/plans/<id>.json → src/data/plans.json (граф помещений для движка).
 //   pnpm data:plans                          собрать все размеченные планы
+//   pnpm data:plan-boxes                     заново найти контуры помещений на картинках (tools/plan_boxes.py), затем pnpm data:plans
 //   pnpm exec tsx tools/build_plans.ts --check <id> [<id>…]   только проверить разметку, ничего не записывая
 //
 // Формат tools/plans/<id>.json (координаты — пиксели картинки плана public/img/locations/<id>.jpg, 1087×1654):
@@ -40,6 +41,10 @@ interface RawPlan {
   links: { a: number; b: number; via: string; side?: PlanSide; oneway?: boolean; hidden?: boolean }[]
   notes?: string
 }
+
+/** контуры помещений, найденные на картинках планов (tools/plan_boxes.py → tools/plan_boxes.json), пиксели */
+const BOXES_FILE = path.join(root, 'tools', 'plan_boxes.json')
+const boxes: Record<string, Record<string, [number, number, number, number]>> = existsSync(BOXES_FILE) ? JSON.parse(readFileSync(BOXES_FILE, 'utf8')) : {}
 
 const locations = JSON.parse(readFileSync(path.join(root, 'src', 'data', 'locations.json'), 'utf8')) as Location[]
 
@@ -92,7 +97,10 @@ export function buildPlan(raw: RawPlan): { plan: LocationPlan; errors: string[];
   const plan: LocationPlan = {
     id: raw.id,
     entrances: raw.entrances ?? [],
-    rooms: [...have].sort((a, b) => a - b).map((n) => ({ n, x: round(raw.rooms[n].at[0] / W), y: round(raw.rooms[n].at[1] / H), kind: raw.rooms[n].kind, exits: exits.get(n)! })),
+    rooms: [...have].sort((a, b) => a - b).map((n) => {
+      const b = boxes[raw.id]?.[String(n)]
+      return { n, x: round(raw.rooms[n].at[0] / W), y: round(raw.rooms[n].at[1] / H), kind: raw.rooms[n].kind, exits: exits.get(n)!, ...(b ? { box: [round(b[0] / W), round(b[1] / H), round(b[2] / W), round(b[3] / H)] as [number, number, number, number] } : {}) }
+    }),
   }
   if (!errors.length) {
     const ok = reachable(plan)
