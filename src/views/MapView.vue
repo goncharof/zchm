@@ -84,7 +84,7 @@ function enter(locationId: string) {
 </script>
 
 <template>
-  <p v-if="!store.heroes.length" class="muted">Сначала соберите партию.</p>
+  <div v-if="!store.heroes.length" class="card empty">Сначала соберите партию.<router-link class="btn small" to="/party">К партии</router-link></div>
   <div v-else class="cols c21">
     <div>
       <div v-if="!store.world" class="card">Карта мира не загружена (нет src/data/world.json).</div>

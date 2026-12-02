@@ -39,7 +39,7 @@ async function rollIt(f: string) {
       </div>
       <div class="row"><input v-model="formula" style="width:8rem" placeholder="3к6+8" aria-label="Формула броска" @keyup.enter="rollIt(formula)" /><button @click="rollIt(formula)">Бросить</button></div>
       <div v-if="last" :key="last.id" class="dice-throw" aria-live="polite" :aria-label="last.text">
-        <DieFace v-for="(v, i) in last.rolls.slice(0, SHOWN)" :key="i" :sides="last.sides" :value="v" :style="{ '--i': i }" />
+        <DieFace v-for="(v, i) in last.rolls.slice(0, SHOWN)" :key="i" :sides="last.sides" :value="v" :size="last.rolls.length > 6 ? 30 : last.rolls.length > 3 ? 38 : 46" :style="{ '--i': i }" />
         <span v-if="last.rolls.length > SHOWN" class="muted small">+ ещё {{ last.rolls.length - SHOWN }}</span>
         <span v-if="last.mod" class="dice-mod">{{ last.mod }}</span>
         <span class="dice-total"><span class="muted">=</span> {{ last.total }}</span>

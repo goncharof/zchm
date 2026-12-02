@@ -37,7 +37,7 @@ function usable(wId: string) {
       <span class="small muted">Покупает</span>
       <button v-for="h in mine" :key="h.uid" :class="{ active: buyer?.uid === h.uid }" :aria-pressed="buyer?.uid === h.uid" @click="buyerUid = h.uid"><img :src="classArt(h.classId)" alt="" /><span>{{ h.name }}</span><b>{{ h.money }} м</b></button>
     </div>
-    <p v-if="!store.heroes.length" class="muted">Сначала соберите партию.</p>
+    <div v-if="!store.heroes.length" class="empty">Сначала соберите партию.<router-link class="btn small" to="/party">К партии</router-link></div>
     <p v-else-if="!allowed" class="muted">Лавки здесь нет. ХАУСРУЛ: торговля доступна в городах и крепостях (Золотой город, Крепость рыцарей, Замок жрецов, Крепость последней надежды, Брошенный город, Северный форт), а также перед началом пути. Ведущий может включить режим ведущего и разрешить торговлю.</p>
     <div class="tabs" style="margin-top:.5rem">
       <button :class="{ active: tab === 'weapons' }" @click="tab = 'weapons'">Оружие</button>

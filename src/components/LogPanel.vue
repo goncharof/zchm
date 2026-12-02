@@ -13,7 +13,7 @@ watch(() => props.entries.length, async () => {
 
 <template>
   <div class="log" ref="box">
-    <div v-if="!shown.length" class="muted">Журнал пуст.</div>
+    <div v-if="!shown.length" class="empty bare">Журнал пуст.</div>
     <div v-for="(e, i) in shown" :key="i" class="e" :class="e.kind">{{ e.text }}</div>
   </div>
 </template>

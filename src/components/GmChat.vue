@@ -104,7 +104,7 @@ async function send() {
 <template>
   <div class="gm-chat">
     <div ref="box" class="gm-chat-log" :style="{ height: props.height }">
-      <div v-if="!items.length && !live.length" class="muted small">Здесь будет рассказ ведущего и реплики игроков.<template v-if="store.aiGm"> Пишите, что делают ваши герои: ведущий читает Книгу Жизни, бросает за проверки удачи и начинает бои.</template></div>
+      <div v-if="!items.length && !live.length" class="empty bare">Здесь будет рассказ ведущего и реплики игроков.<template v-if="store.aiGm"> Пишите, что делают ваши герои: ведущий читает Книгу Жизни, бросает за проверки удачи и начинает бои.</template></div>
       <div v-for="m in items" :key="m.id" class="gm-msg" :class="[m.from, { mine: store.isMineMsg(m) }]">
         <div class="gm-author">{{ m.author }}<span v-if="m.from === 'player' && ai && !m.toGm" class="muted"> · игрокам</span></div>
         <div class="gm-text">{{ m.text }}</div>

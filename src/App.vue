@@ -194,7 +194,7 @@ const saveTitle = computed(() => saveLost.value ? 'Нет связи с серв
   </div>
   <div v-if="!store.room && (store.rejoinState !== 'idle' || (pendingRejoin && store.connecting))" class="overlay" role="status">
     <img :src="`${base}img/brand/logo.png`" alt="" />
-    <div class="spinner" />
+    <div class="flourish wait" aria-hidden="true" />
     <div v-if="store.rejoinState === 'waiting'" style="text-align:center;padding:0 16px">Сервер недоступен — вернёмся за стол, как только появится связь.</div>
     <div v-else>Возвращаемся за стол…</div>
     <button v-if="store.rejoinState === 'waiting'" class="small" @click="store.abandonRejoin()">Играть без сети</button>

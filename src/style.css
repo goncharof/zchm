@@ -55,11 +55,11 @@
   --font-title: 'Monomakh', 'Old Standard TT', Georgia, serif;
   --font-book: 'Old Standard TT', Georgia, 'Times New Roman', serif;
   --mono: ui-monospace, Menlo, monospace;
-  --topbar-h: 56px;
+  --topbar-h: 54px;
   /* каменный фриз под шапкой и над нижней панелью телефона */
   --frieze-h: 13px;
   /* высота полосы партии под верхней панелью (липкие элементы ниже неё); без полосы — :root.no-partybar */
-  --partybar-h: 58px;
+  --partybar-h: 46px;
   --tabbar-h: 68px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   color-scheme: dark;
@@ -106,6 +106,11 @@ h4 { font-size: .95rem; font-weight: 600; }
     linear-gradient(90deg, var(--line-2), transparent) 15px 50% / calc(100% - 15px) 1px no-repeat;
 }
 
+/* пустое место (нет героев, пустой журнал, параграф не выбран): строка шрифтом Книги под малым вензелем */
+.empty { display: flex; flex-direction: column; align-items: center; gap: .7rem; padding: 1.4rem 1rem 1.5rem; text-align: center; font-family: var(--font-book); font-size: 1.05rem; line-height: 1.5; color: var(--muted); }
+.empty::before { content: ''; width: min(150px, 55%); aspect-ratio: 669 / 103; background: var(--line-2); -webkit-mask: url('./assets/brand/flourish.png') center / contain no-repeat; mask: url('./assets/brand/flourish.png') center / contain no-repeat; }
+.empty.bare { padding: .9rem .5rem 1rem; font-size: .98rem; }
+.empty .btn { font-family: var(--font); }
 /* вензель со щитом — с подножия страниц Книги; в щите — номер параграфа, как номер страницы */
 .flourish { position: relative; width: min(248px, 80%); aspect-ratio: 669 / 103; margin: 1.1rem auto .3rem; color: var(--line-2); }
 .flourish::before {
@@ -115,6 +120,9 @@ h4 { font-size: .95rem; font-weight: 600; }
 .flourish > span { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); font-family: var(--font-title); font-size: .82rem; line-height: 1; color: var(--muted); }
 .flourish.wide { width: min(420px, 86%); margin: .2rem auto 1.2rem; color: var(--stone); opacity: .8; }
 .flourish.small { width: min(150px, 50%); margin: .9rem auto; }
+/* ожидание (возврат за стол): вензель мерцает */
+.flourish.wait { width: min(220px, 60vw); margin: 0; color: var(--blood-2); animation: glow 1.6s ease-in-out infinite; }
+@keyframes glow { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 
 /* ---------- кнопки и поля ---------- */
 button, .btn {
@@ -169,7 +177,15 @@ input[type=checkbox].switch {
 input[type=checkbox].switch::before { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--faint); transition: transform .15s, background .15s; }
 input[type=checkbox].switch:checked { background: rgba(77, 139, 105, .35); border-color: var(--stone); }
 input[type=checkbox].switch:checked::before { transform: translateX(14px); background: var(--stone-hi); }
-select { padding-right: 1.8rem; }
+/* список выбора — плашка с латунной стрелкой (сам выпадающий список остаётся системным: так он работает и на телефоне) */
+select {
+  appearance: none; -webkit-appearance: none; padding-right: 2rem; cursor: pointer; text-overflow: ellipsis;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23d6b26a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right .65rem center / 12px 8px no-repeat, var(--slab);
+  box-shadow: var(--bevel);
+}
+select:focus { box-shadow: var(--bevel), 0 0 0 3px rgba(143, 211, 168, .15); }
+@media (hover: hover) { select:hover:not(:disabled) { border-color: var(--stone); } }
+select:disabled { opacity: .5; cursor: not-allowed; }
 label { font-size: .88rem; color: var(--muted); }
 
 /* ---------- раскладка ---------- */
@@ -434,7 +450,7 @@ table.shop td:last-child button + button { margin-left: .3rem; }
 /* бросок в лотке: кости, поправка, сумма */
 .dice-throw { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 50px; margin-top: .9rem; }
 .dice-mod { font-family: var(--font-title); font-size: 1.4rem; color: var(--muted); }
-.dice-total { font-family: var(--font-title); font-size: 2rem; line-height: 1; color: var(--brass); margin-left: .2rem; text-shadow: 0 1px 0 rgba(0, 0, 0, .7); }
+.dice-total { font-family: var(--font-title); font-size: 2rem; line-height: 1; color: var(--brass); margin-left: auto; white-space: nowrap; text-shadow: 0 1px 0 rgba(0, 0, 0, .7); }
 .dice-total .muted { font-size: 1.4rem; }
 
 /* ---------- вкладки (сегменты) ---------- */
@@ -675,22 +691,23 @@ table.shop td:last-child button + button { margin-left: .3rem; }
 
 /* ---------- полоса партии ---------- */
 .party-bar { border-top: 1px solid rgba(36, 53, 43, .7); }
-.party-bar-inner { max-width: 1200px; margin: 0 auto; padding: .4rem 16px; display: flex; gap: .45rem; overflow-x: auto; scrollbar-width: none; }
+.party-bar-inner { max-width: 1200px; margin: 0 auto; padding: .28rem 16px; display: flex; gap: .45rem; overflow-x: auto; scrollbar-width: none; }
 .party-bar-inner::-webkit-scrollbar { display: none; }
 .hero-pill {
   display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .1rem .5rem; flex: none; min-width: 150px;
-  background: var(--slab); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .3rem .6rem .35rem .35rem; color: var(--ink);
+  background: var(--slab); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .18rem .6rem .22rem .3rem; color: var(--ink);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
 }
 @media (hover: hover) { .hero-pill:hover { border-color: var(--line-2); text-decoration: none; } }
-.hero-pill img { grid-row: span 2; width: 30px; height: 30px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--parchment); border: 1px solid var(--bronze); filter: var(--engraving); }
+.hero-pill img { grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--parchment); border: 1px solid var(--bronze); filter: var(--engraving); }
 .hero-pill .nm { font-size: .8rem; font-weight: 650; display: flex; justify-content: space-between; gap: .5rem; white-space: nowrap; }
 .hero-pill .nm span { color: var(--brass); font-weight: 550; font-size: .74rem; }
 .hero-pill .bars { display: grid; gap: 2px; }
 .hero-pill .bar { height: 4px; border: none; box-shadow: none; }
 .hero-pill.down { border-color: rgba(255, 107, 107, .5); }
-.day-pill { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: .15rem .7rem; border-radius: var(--radius-sm); border: 1px solid var(--line-2); background: var(--bg-2); font-size: .68rem; color: var(--muted); line-height: 1.15; text-transform: uppercase; letter-spacing: .06em; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .5); }
-.day-pill b { font-family: var(--font-title); font-size: 1.2rem; color: var(--brass); font-weight: 400; letter-spacing: 0; }
+.day-pill { flex: none; display: flex; flex-direction: row; align-items: baseline; gap: .35rem; justify-content: center; padding: .1rem .7rem; border-radius: var(--radius-sm); border: 1px solid var(--line-2); background: var(--bg-2); font-size: .68rem; color: var(--muted); line-height: 1.15; text-transform: uppercase; letter-spacing: .06em; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .5); }
+.day-pill { align-items: center; }
+.day-pill b { font-family: var(--font-title); font-size: 1.25rem; color: var(--brass); font-weight: 400; letter-spacing: 0; }
 
 /* ---------- нижняя панель (телефон) ---------- */
 .tabbar { display: none; }
@@ -794,8 +811,6 @@ details.add-hero > summary::-webkit-details-marker { display: none; }
 .net-banner { text-align: center; font-size: .85rem; font-weight: 600; color: #fff; background: linear-gradient(90deg, #7a1022, var(--blood), #7a1022); padding: .35rem 1rem; }
 .overlay { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; background: rgba(5, 7, 6, .93); backdrop-filter: blur(4px); color: var(--muted); }
 .overlay img { width: min(70vw, 420px); }
-.spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--line-2); border-top-color: var(--blood-2); animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- главная: обложка ---------- */
 .hero-cover { display: grid; grid-template-columns: minmax(220px, 340px) 1fr; gap: 1.6rem; align-items: center; margin-bottom: 1rem; }

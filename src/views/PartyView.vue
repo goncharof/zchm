@@ -88,7 +88,7 @@ const visibleHeroes = computed(() => (!narrow.value || shown.value === 'all' ? s
     <p class="small muted">Спутники сражаются на стороне партии оговорённое число боёв, их отыгрывает движок (стр. 16 Инструкции).</p>
   </div>
   <p v-if="store.online && store.heroes.some(h => !store.ownerOf(h.uid))" class="card tight small">Нажмите «Взять героя» у того, кем будете играть, или создайте своего. Пока у героя нет игрока, им может управлять любой.</p>
-  <p v-if="!store.heroes.length" class="muted">Добавьте героев. У каждого 40 монет, характеристики на старте равны нулю.</p>
+  <div v-if="!store.heroes.length" class="card empty">Добавьте героев. У каждого 40 монет, характеристики на старте равны нулю.</div>
   <!-- телефон: один лист героя за раз, переключатель сверху -->
   <div v-if="narrow && store.heroes.length > 1" class="hero-switch" role="tablist" aria-label="Герой">
     <button v-for="h in store.heroes" :key="h.uid" role="tab" :aria-selected="shown === h.uid" :class="{ active: shown === h.uid, down: h.status.dead }" @click="shown = h.uid"><img :src="classArt(h.classId)" alt="" />{{ h.name }}</button>

@@ -27,6 +27,8 @@ async function showOnline() {
   document.getElementById('online')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
 }
 const allDead = computed(() => store.heroes.length > 0 && store.heroes.every((h) => h.status.dead))
+/** игра окончена (все погибли или маг повержен): главная кнопка — новая партия, а не «Продолжить» */
+const over = computed(() => allDead.value || !!store.game?.victory)
 const where = computed(() => store.combat ? 'в бою' : store.location ? store.location.name : store.worldNode?.name ?? '—')
 
 function continueGame() {
@@ -66,15 +68,15 @@ async function newGame() {
       <FinaleScroll v-if="store.game?.victory" title="Победа!" tone="victory">{{ store.game.victory.heroName }} сразил Чёрного мага на {{ store.game.victory.day }}-й день. Ворота Инкардагот остались закрыты.</FinaleScroll>
       <FinaleScroll v-if="allDead" title="Партия погибла" tone="defeat">Жрец мог бы оживить павших, но жрецов не осталось. Начните новую партию или загрузите сохранение.</FinaleScroll>
       <div class="cta">
-        <button v-if="store.started" class="primary cta-main" @click="continueGame"><span>Продолжить</span><small>{{ store.online ? `комната ${store.room?.code} · ` : '' }}день {{ store.game?.day }} · {{ where }}</small></button>
+        <button v-if="store.started" class="cta-main" :class="{ primary: !over }" @click="continueGame"><span>{{ over ? 'Вернуться в игру' : 'Продолжить' }}</span><small>{{ store.online ? `комната ${store.room?.code} · ` : '' }}день {{ store.game?.day }} · {{ where }}</small></button>
         <button v-if="lastRoom" class="cta-main" :class="{ primary: !store.started }" :disabled="store.connecting" @click="resume(lastRoom)"><span>Вернуться за стол</span><small>комната {{ lastRoom.code }}{{ lastRoom.day ? ` · день ${lastRoom.day}` : '' }}{{ lastRoom.heroes ? ` · ${lastRoom.heroes}` : '' }}</small></button>
         <template v-if="!store.online || store.room?.me.isHost">
-          <button :class="{ primary: !store.started && !lastRoom }" @click="newGame">Новая партия</button>
+          <button :class="{ primary: (!store.started && !lastRoom) || over }" @click="newGame">Новая партия</button>
           <button @click="quick" title="Воин, маг, жрец и вор со снаряжением на 40 монет">Быстрый старт</button>
         </template>
         <button v-if="store.online" title="Код и ссылка, игроки, режим ведущего, «Отложить игру»" @click="roomOpen = true">Комната {{ store.room?.code }}</button>
         <button v-else @click="showOnline">Игра по сети</button>
-        <button v-if="!store.started" class="ghost" title="Запасные копии в этом браузере и файл сохранения" @click="savesOpen = true">Загрузить сохранение</button>
+        <button v-if="!store.started || (allDead && !store.online)" :class="{ ghost: !allDead }" title="Запасные копии в этом браузере и файл сохранения" @click="savesOpen = true">Загрузить сохранение</button>
       </div>
     </div>
   </section>
