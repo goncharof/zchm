@@ -43,6 +43,7 @@ tools/.venv/bin/python -I tools/mark_attacks.py   # пометить в tools/bo
 pnpm data:world     # → src/data/world.json + public/img/map/world.jpg
 pnpm data:rules     # → src/data/{classes,weapons,armor,items,artifacts,spells,rules}.json
 pnpm data:lore      # → src/data/lore.json (Книга Сумерек)
+pnpm data:brand     # source/pdf → src/assets/brand/{scroll.png,flourish.png,frieze.jpg} (свиток, вензель, каменный фриз для оформления)
 pnpm data:plans     # tools/plans/<локация>.json → src/data/plans.json (графы помещений; проверка разметки: tsx tools/build_plans.ts --check <id>)
 pnpm exec tsx tools/plan_text.ts <id>   # начало текста каждого параграфа локации — помощник разметки плана
 node tools/qa/screens.mjs [url] [outDir]  # при запущенном pnpm dev: проход по экранам в Chrome, скриншоты desktop/mobile в tools/qa/out, отчёт об ошибках и горизонтальной прокрутке
@@ -59,6 +60,7 @@ src/types.ts     схема всех данных (JSON в src/data должен
 src/data/        сгенерированные JSON — НЕ править руками, править скрипты в tools/; разметка книги: деревья этапов — tools/book/<локация>.json
                  (docs/BOOK_STRUCTURE.md, раздел 7), точечные правки старой разметки — tools/book_overrides.json;
                  планы локаций (связи помещений) — tools/plans/<локация>.json, формат в шапке tools/build_plans.ts
+src/assets/brand/ картинки оформления из оцифровки (собирает tools/build_brand.py): свиток, вензель со щитом, каменный фриз
 src/engine/      чистая логика без Vue: dice, character, combat, spells, inventory
 src/game/        GameSession — все команды партии (общие для браузера и сервера), таблица прав COMMANDS
 src/net/         протокол и клиент сетевой игры (socket.io)
@@ -84,11 +86,15 @@ docs/            документация проекта
 - ИИ-ведущий: системный промпт и набор инструментов не менять «на лету» (сломается кэш); история только
   дописывается (исключение — перезапуск длинного разговора с кратким содержанием, `GM_HISTORY_CHARS`);
   механика — только через инструменты.
-- Оформление: токены и компоненты — в `src/style.css` (палитра коробки: `--blood`, `--stone`, `--parchment`); заголовки —
-  Monomakh, текст Книги — класс `paragraph-text`/`book-text` (Old Standard TT), интерфейс — Inter. Новые экраны
-  собирать из существующих классов (`card`, `row`, `cols`, `tabs`, `badge`, кнопки `primary`/`danger`/`small`);
-  проверять на 390 и 1280 px и на телефоне в альбомной ориентации (`node tools/qa/screens.mjs`). Подсветку при наведении
-  писать внутри `@media (hover: hover)` (на тач-экране она залипает). Картинки бренда — `public/img/brand`.
+- Оформление — «под коробку» (`docs/DECISIONS.md`, «Оформление под коробку»): токены и компоненты — в `src/style.css`
+  (палитра коробки: `--blood`, `--stone`, `--parchment`); заголовки — Monomakh (`h1` — красным, как надпись на крышке),
+  текст Книги и рассказ ведущего — на свитке (`paragraph-text`; без свитка тем же шрифтом — `book-text`, Old Standard TT),
+  интерфейс — Inter. Новые экраны собирать из существующих классов (`card` — каменная плита, `row`, `cols`, `tabs`, `badge`,
+  `flourish` — вензель со щитом, кнопки `primary`/`danger`/`small`); углы почти прямые (`--radius`), «пилюль» нет.
+  Картинки оформления не рисовать от руки — брать из оцифровки скриптом `tools/build_brand.py`. Эмодзи в интерфейсе
+  не ставить — значки Lucide; подпись, пришедшую с сервера с эмодзи, рисует `GlyphLabel`. Выпавший кубик — `DieFace`. Проверять на 390 и 1280 px
+  и на телефоне в альбомной ориентации (`node tools/qa/screens.mjs`). Подсветку при наведении писать внутри
+  `@media (hover: hover)` (на тач-экране она залипает). Картинки бренда — `public/img/brand`.
 - Случайность только через `src/engine/dice.ts` (подменяемый генератор, чтобы тесты были детерминированы).
 - По локации партия идёт из помещения в соседнее (`src/engine/plans.ts`, `GameSession.moveTo`); тесты механики книги
   открывают помещения по номеру — правило планов в них выключено в `tests/setup.ts`, включает его `enablePlans()`.
