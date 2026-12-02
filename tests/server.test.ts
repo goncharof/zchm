@@ -74,6 +74,10 @@ describe('сетевая игра', () => {
     await until(() => guest.room.me.heroUids.includes(mine.uid))
     await guest.c.call('buyItem', [mine.uid, 'weapon', 'mech-korotkiy', 1])
     await until(() => guest.state.heroes.find((h) => h.uid === mine.uid)!.money === 30)
+    // купленное по ошибке лавочник берёт назад за полную цену — у своего героя, не у чужого
+    await expect(guest.c.call('refundItem', [conan.uid, 'weapon', 'mech-korotkiy'])).rejects.toThrow(/не ваш герой/)
+    await guest.c.call('refundItem', [mine.uid, 'weapon', 'mech-korotkiy'])
+    await until(() => guest.state.heroes.find((h) => h.uid === mine.uid)!.money === 40)
     // в игре без ведущего проверки удачи делают сами игроки
     const r = (await guest.c.call('luckCheck', [mine.uid, 5])) as { ok: boolean }
     expect(typeof r.ok).toBe('boolean')

@@ -38,6 +38,9 @@ export function plural(n: number, one: string, few: string, many: string): strin
   return many
 }
 
+/** Класс в родительном падеже: «не для мага» */
+export const CLASS_GENITIVE: Record<string, string> = { warrior: 'воина', barbarian: 'варвара', thief: 'вора', mage: 'мага', priest: 'жреца' }
+
 /** Портрет класса — рисунок Олега Гвалии из Бестиария */
 const CLASS_ART: Record<string, string> = {
   warrior: 'img/bestiary/rytsar.jpg',

@@ -3,7 +3,7 @@ import type { Artifact, Weapon } from '@/types'
 import type { DataIndex } from './data'
 import type { EquipSlot, Hero, InventoryEntry, InventoryKind } from './model'
 import { uid } from './model'
-import { BOW_GROUPS, artifactSlot, canUseWeapon, changeLives, consumePrayer, entryByUid, hasWard, heroLuck } from './character'
+import { BOW_GROUPS, artifactSlot, canUseWeapon, changeLives, consumePrayer, entryByUid, equippedEntry, hasWard, heroLuck } from './character'
 import { k18, rollFormula } from './dice'
 import { BOTTLES, DEAD_AT } from './rules'
 import { TROPHIES } from './loot'
@@ -132,6 +132,35 @@ export function equip(hero: Hero, entryUid: string, idx: DataIndex, preferredSlo
   throw new Error('Этот предмет нельзя надеть')
 }
 
+/** Купленное герой надевает сам, когда место свободно: оружие — в пустую правую руку, метательное — если другого нет,
+ *  щит, шлем и рукавицы — если таких нет, доспех — и когда он лучше надетого. Остальное остаётся в мешке: занятую руку
+ *  не меняем, чужое для класса оружие и стрелы в руки не берём. Возвращает занятый слот или null. */
+export function equipBought(hero: Hero, entryUid: string, idx: DataIndex): EquipSlot | null {
+  const e = entryByUid(hero, entryUid)
+  const eq = hero.equipment
+  // стопка дротиков, в которую легла покупка, уже может быть в руке
+  if (!e || Object.values(eq).includes(entryUid)) return null
+  if (e.kind === 'armor') {
+    const a = idx.armor(e.ref)
+    if (a.slot === 'body') {
+      const worn = equippedEntry(hero, 'body')
+      const cur = !worn ? 0 : worn.kind === 'armor' ? idx.armor(worn.ref).defense ?? 0 : worn.kind === 'artifact' ? idx.artifact(parseInt(worn.ref, 10)).defense ?? 0 : 0
+      if (worn && (a.defense ?? 0) <= cur) return null
+    } else if (eq[a.slot]) return null
+    const right = equippedEntry(hero, 'rightHand')
+    if (a.slot === 'shield' && (eq.leftHand || (right && handOf(right, idx) === 'two'))) return null
+    return equip(hero, entryUid, idx)
+  }
+  if (e.kind === 'weapon') {
+    const w = idx.weapon(e.ref)
+    if (w.group === 'ammo' || !canUseWeapon(idx.cls(hero.classId), w)) return null
+    if (w.ranged && !w.throwable) return eq.ranged ? null : equip(hero, entryUid, idx)
+    if (eq.rightHand || (w.hand === 'two' && (eq.leftHand || eq.shield))) return null
+    return equip(hero, entryUid, idx)
+  }
+  return null
+}
+
 /** Группа оружия артефакта по названию (для ограничений класса) */
 export function artifactGroup(a: Artifact): Weapon['group'] {
   const n = a.name.toLowerCase()
@@ -150,7 +179,7 @@ function checkShield(hero: Hero, idx: DataIndex): void {
   if (hero.equipment.leftHand) delete hero.equipment.leftHand
 }
 
-function handOf(e: InventoryEntry, idx: DataIndex): string | undefined {
+export function handOf(e: InventoryEntry, idx: DataIndex): string | undefined {
   if (e.kind === 'weapon') return idx.weapon(e.ref).hand
   if (e.kind === 'artifact') return idx.artifact(parseInt(e.ref, 10)).hand
   return undefined

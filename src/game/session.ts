@@ -5,10 +5,11 @@
  */
 import type { BookEffect, Caster, WorldMap } from '@/types'
 import { gameData, idx } from '@/data'
-import type { CombatState, EquipSlot, GameState, Hero, InventoryKind, LogEntry } from '@/engine/model'
+import type { CombatState, EquipSlot, GameState, Hero, InventoryKind, LogEntry, ShopKind } from '@/engine/model'
 import { SAVE_VERSION, uid } from '@/engine/model'
 import { artifactSlot, changeLives, consumePrayer, createHero, gainXp, hasWard, heroLuck, isActive, isConscious, rest, type LevelUp } from '@/engine/character'
 import * as inv from '@/engine/inventory'
+import { lastReceipt, shopStamp } from '@/engine/shop'
 import { k18, roll, rollFormula } from '@/engine/dice'
 import { castSpell, type CastResult } from '@/engine/spells'
 import { makeAlly, cleanupAfterCombat, grantRoundActions, heroRoll, endHeroesTurn as endHeroesTurnEngine, closeToMelee, finishCombat, heroAttack, heroFlee, heroSkip, markActed, monstersTurn, startCombat, type EncounterSpec } from '@/engine/combat'
@@ -218,12 +219,41 @@ export class GameSession {
     if (!Number.isFinite(v) || Math.abs(v) > max) throw new GameError('Нужно целое число')
     return v
   }
-  buyItem(heroUid: string, kind: 'weapon' | 'armor' | 'item', ref: string, qty = 1): void {
+  buyItem(heroUid: string, kind: ShopKind, ref: string, qty = 1): void {
     const h = this.hero(heroUid)
     qty = this.qty(qty, 99)
+    ref = String(ref)
+    const before = h.money
     let e
-    try { e = inv.buy(h, kind, String(ref), idx, qty) } catch (err) { throw new GameError((err as Error).message) }
-    this.log(`${h.name} покупает: ${inv.entryName(e, idx)}${qty > 1 ? ` ×${qty}` : ''}.`)
+    try { e = inv.buy(h, kind, ref, idx, qty) } catch (err) { throw new GameError((err as Error).message) }
+    // купленное герой надевает сам, если место свободно (доспех — и когда он лучше надетого): иначе покупку не видно,
+    // пока не дойдёшь до листа героя
+    const wornBody = h.equipment.body
+    const slot = inv.equipBought(h, e.uid, idx)
+    // чек: покупку можно вернуть, пока партия у прилавка (refundItem)
+    const at = shopStamp(this.state)
+    if (this.state.shopVisit?.at !== at) this.state.shopVisit = { at, receipts: [] }
+    const receipts = this.state.shopVisit.receipts
+    receipts.push({ heroUid: h.uid, kind, ref, qty, paid: before - h.money, entryUid: e.uid, ...(slot === 'body' && wornBody ? { replaced: wornBody } : {}) })
+    if (receipts.length > 60) receipts.splice(0, receipts.length - 60)
+    const how = !slot ? 'покупает' : slot === 'rightHand' || slot === 'leftHand' || slot === 'ranged' ? 'покупает и берёт в руку' : 'покупает и надевает'
+    this.log(`${h.name} ${how}: ${inv.entryName(e, idx)}${qty > 1 ? ` ×${qty}` : ''}.`)
+  }
+  /** ХАУСРУЛ: покупку можно вернуть лавочнику за полную цену, пока партия не ушла из лавки (тот же день и место, боя не
+   *  было) — промах по кнопке не должен стоить половины цены. Возвращается последняя такая покупка героя. */
+  refundItem(heroUid: string, kind: ShopKind, ref: string): void {
+    const h = this.hero(heroUid)
+    const r = lastReceipt(this.state, h.uid, kind, String(ref))
+    const e = r && h.inventory.find((x) => x.uid === r.entryUid)
+    if (!r || !e) throw new GameError('Вернуть можно только то, что куплено здесь и сейчас')
+    const name = inv.entryName(e, idx)
+    inv.removeFromInventory(h, r.entryUid, r.qty)
+    h.money += r.paid
+    // доспех, снятый ради купленного, надевается обратно
+    if (r.replaced && !h.equipment.body && h.inventory.some((x) => x.uid === r.replaced)) h.equipment.body = r.replaced
+    const receipts = this.state.shopVisit!.receipts
+    receipts.splice(receipts.indexOf(r), 1)
+    this.log(`${h.name} возвращает лавочнику: ${name}${r.qty > 1 ? ` ×${r.qty}` : ''} (+${r.paid} м).`)
   }
   sellItem(heroUid: string, entryUid: string, qty = 1): void {
     const h = this.hero(heroUid)
@@ -760,6 +790,8 @@ export class GameSession {
     if (this.combat && !this.combat.finished) throw new GameError('Бой уже идёт')
     // прошлый бой окончен, но не закрыт: сначала подвести его итог (подобрать стрелы, засчитать бой спутникам, снять статусы)
     if (this.combat) this.endCombat()
+    // бой — партия уже не у прилавка: купленное могло побывать в деле, назад его не берут
+    delete this.state.shopVisit
     const { state, log: entries } = startCombat(specs, idx, returnTo)
     if (at) state.bookPlace = at
     // второе действие воина 12 уровня — и в раунде дистанции
@@ -923,7 +955,7 @@ export const COMMANDS = {
   note: 'party', setAllowDuplicateClasses: 'host', setStart: 'party',
   addHero: 'party', removeHero: 'owner', renameHero: 'owner',
   newGame: 'host', quickStart: 'host', toggleGm: 'host',
-  buyItem: 'owner', sellItem: 'owner', equipItem: 'owner', unequipItem: 'owner', dropItem: 'owner', transferItem: 'owner',
+  buyItem: 'owner', refundItem: 'owner', sellItem: 'owner', equipItem: 'owner', unequipItem: 'owner', dropItem: 'owner', transferItem: 'owner',
   drink: 'owner', identifyBottle: 'owner', copyScroll: 'owner', learnSpell: 'owner', useAntidote: 'owner', useParalysisPotion: 'owner', poisonWeapon: 'owner',
   adjustLives: 'gm', adjustMana: 'gm', adjustMoney: 'gm', giveXp: 'gm', giveItem: 'gm',
   restAll: 'party', travelTo: 'party', enterLocation: 'party', leaveLocation: 'party', moveTo: 'party', placeIn: 'gm', markVisited: 'party', dismissRoad: 'party',

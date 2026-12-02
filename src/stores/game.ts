@@ -7,7 +7,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Caster, WorldMap } from '@/types'
 import { idx, loadWorld } from '@/data'
-import type { CombatState, EquipSlot, GameState, Hero, InventoryKind, LogEntry } from '@/engine/model'
+import type { CombatState, EquipSlot, GameState, Hero, InventoryKind, LogEntry, ShopKind } from '@/engine/model'
 import type { EncounterSpec } from '@/engine/combat'
 import type { CastResult } from '@/engine/spells'
 import { GameSession, blankGame, migrate, parseSave, runCommand, type CommandArgs, type CommandName, type CommandResult } from '@/game/session'
@@ -320,7 +320,9 @@ export const useGameStore = defineStore('game', () => {
     renameHero: (heroUid: string, name: string) => cmd('renameHero', heroUid, name),
     setStart: (nodeId: string) => cmd('setStart', nodeId),
     toggleGm: () => cmd('toggleGm'),
-    buyItem: (heroUid: string, kind: 'weapon' | 'armor' | 'item', ref: string, qty = 1) => cmd('buyItem', heroUid, kind, ref, qty),
+    /** покупка и возврат отвечают, удалось ли: лавка показывает «Куплено» только после ответа (в сети — сервера) */
+    buyItem: (heroUid: string, kind: ShopKind, ref: string, qty = 1) => cmdOk('buyItem', heroUid, kind, ref, qty),
+    refundItem: (heroUid: string, kind: ShopKind, ref: string) => cmdOk('refundItem', heroUid, kind, ref),
     sellItem: (heroUid: string, entryUid: string, qty = 1) => cmd('sellItem', heroUid, entryUid, qty),
     equipItem: (heroUid: string, entryUid: string, slot?: EquipSlot) => cmd('equipItem', heroUid, entryUid, slot),
     unequipItem: (heroUid: string, slot: EquipSlot) => cmd('unequipItem', heroUid, slot),

@@ -22,6 +22,22 @@ export interface InventoryEntry {
   verdict?: 'safe' | 'danger'
 }
 
+export type ShopKind = 'weapon' | 'armor' | 'item'
+
+/** Покупка, которую ещё можно вернуть лавочнику (ХАУСРУЛ: за полную цену, пока партия не ушла из лавки) */
+export interface Receipt {
+  heroUid: string
+  kind: ShopKind
+  ref: string
+  qty: number
+  /** заплачено за всё */
+  paid: number
+  /** запись инвентаря, в которую легла покупка */
+  entryUid: string
+  /** доспех, который герой снял ради купленного: при возврате надевается обратно */
+  replaced?: string
+}
+
 /** Украшения-артефакты (15–18) — у каждого свой слот: носятся все четыре сразу, бонусы суммируются (ХАУСРУЛ, docs/RULES.md п. 6) */
 export type EquipSlot = 'rightHand' | 'leftHand' | 'ranged' | 'body' | 'shield' | 'helmet' | 'gloves' | 'bracelet' | 'ring' | 'amulet' | 'necklace'
 
@@ -263,6 +279,8 @@ export interface GameState {
   fountainUsed?: { place: string; day: number }
   /** награды из текста книги, уже взятые без ведущего (ключи «локация:§:часть:награда») — второй раз не выдаются */
   claimed?: string[]
+  /** покупки у прилавка: `at` — день и место (src/engine/shop.ts, shopStamp); с уходом партии вернуть их уже нельзя */
+  shopVisit?: { at: string; receipts: Receipt[] }
   seed?: number
 }
 
