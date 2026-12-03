@@ -112,7 +112,11 @@ describe('хранилище партии', () => {
     s.newGame()
     s.addHero('Жрец', 'priest')
     s.world = world as unknown as WorldMap
-    s.travelTo('severnyy-fort')
+    // встреча в пути останавливает партию на клетке, где случилась: её отпускают и идут дальше
+    for (let i = 0; i < 50 && s.game!.worldNodeId !== 'severnyy-fort'; i++) {
+      s.travelTo('severnyy-fort')
+      for (const n of [...s.game!.pendingRoad]) s.dismissRoad(n)
+    }
     expect(s.game!.worldNodeId).toBe('severnyy-fort')
     expect(s.game!.day).toBeGreaterThan(1)
     s.enterLocation('severnyy-fort')

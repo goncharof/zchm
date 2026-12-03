@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { idx } from '@/data'
-import { knownNodes, shortestRoute } from '@/engine/world'
+import { knownNodes, shortestRoute, travelSpeed } from '@/engine/world'
 import { useGameStore } from '@/stores/game'
 import { plural } from '@/ui/format'
 import HintTip from '@/components/HintTip.vue'
@@ -24,29 +24,40 @@ const chapter = computed(() => {
   const name = selected.value?.locationId ? idx.locationById.get(selected.value.locationId)?.name : undefined
   return name && name.toLowerCase().replace(/ё/g, 'е') !== selected.value!.name.toLowerCase().replace(/ё/g, 'е') ? name : ''
 })
-const days = computed(() => (route.value ? (flying.value ? Math.ceil(route.value.days / 3) : mounted.value ? Math.ceil(route.value.days / 2) : route.value.days) : 0))
+/** дней пути: клетка в день, верхом — две, на драконе — три */
+const daysFor = (cells: number) => Math.ceil(cells / travelSpeed(mounted.value, flying.value))
+const days = computed(() => (route.value ? daysFor(route.value.days) : 0))
 const how = computed(() => (flying.value ? 'на драконе' : mounted.value ? 'верхом' : ''))
 const current = computed(() => store.worldNode)
 // ХАУСРУЛ: карта открывается постепенно. Игроки видят места, где были, и куда от них ведут дороги; остальное — в тумане.
 // Живой ведущий («Режим ведущего», хозяин комнаты с ведущим-человеком) видит карту целиком.
 const fog = computed(() => !store.gmTools)
 const knowledge = computed(() => (store.world && store.game ? knownNodes(store.world, store.game) : null))
-const shownNodes = computed(() => (store.world?.nodes ?? []).filter((n) => !fog.value || !knowledge.value || knowledge.value.known.has(n.id)))
-/** просветы в тумане: большой — где партия была, малый — куда ведёт дорога; по пройденным и известным дорогам — полоса.
- *  Координаты — в процентах ширины и высоты карты; ry учитывает, что карта не квадратная */
+/** точки карты, куда можно пойти: локации и кресты дорог (развилка без креста — не клетка); там, где партия стоит,
+ *  метка видна всегда */
+const shownNodes = computed(() => (store.world?.nodes ?? []).filter((n) => (n.kind !== 'fork' || n.id === current.value?.id) && (!fog.value || !knowledge.value || knowledge.value.known.has(n.id))))
+/** просветы в тумане: большой — локация, где партия была, малый — локация, куда ведёт дорога; по известным дорогам —
+ *  полоса (кресты видны в ней). Координаты — в процентах ширины и высоты карты; ry учитывает, что карта не квадратная */
 const clearings = computed(() => {
   const w = store.world
   const k = knowledge.value
   if (!w || !k) return { spots: [], roads: [] }
   const aspect = w.width / w.height
-  const spots = w.nodes.filter((n) => k.known.has(n.id)).map((n) => { const r = k.seen.has(n.id) ? 13 : 7; return { id: n.id, x: n.x * 100, y: n.y * 100, rx: r, ry: r * aspect } })
+  const spots = w.nodes.filter((n) => k.known.has(n.id) && (n.locationId || n.id === current.value?.id)).map((n) => { const r = !n.locationId ? 6 : k.seen.has(n.id) ? 13 : 7; return { id: n.id, x: n.x * 100, y: n.y * 100, rx: r, ry: r * aspect } })
   const byId = new Map(w.nodes.map((n) => [n.id, n]))
-  const roads = w.edges.filter((e) => k.known.has(e.from) && k.known.has(e.to) && (k.seen.has(e.from) || k.seen.has(e.to)))
+  const roads = w.edges.filter((e) => k.known.has(e.from) && k.known.has(e.to))
     .map((e) => { const a = byId.get(e.from)!; const b = byId.get(e.to)!; return [a.x * 100, a.y * 100, b.x * 100, b.y * 100] })
   return { spots, roads }
 })
-// нельзя уйти дальше, не разыграв встречи в пути (игроки проходят всё сами)
+// нельзя уйти дальше, не разыграв встречу в пути (игроки проходят всё сами)
 const roadFirst = computed(() => fog.value && (store.game?.pendingRoad.length ?? 0) > 0)
+/** встреча остановила партию в пути: куда она шла и сколько ещё идти */
+const journey = computed(() => {
+  const to = store.game?.journey
+  const node = to ? store.world?.nodes.find((n) => n.id === to) : undefined
+  const r = node && store.world && store.game?.worldNodeId ? shortestRoute(store.world, store.game.worldNodeId, node.id) : null
+  return node && r && r.days > 0 ? { id: node.id, name: node.name, days: daysFor(r.days) } : null
+})
 
 const routeSegments = computed(() => {
   if (!route.value || !store.world || route.value.nodes.length < 2) return []
@@ -72,10 +83,13 @@ watch(() => [store.world, current.value?.id], () => void nextTick(centerOnParty)
 function isVisited(locationId?: string) {
   return !!locationId && (store.game?.visited[locationId]?.length ?? 0) > 0
 }
-function go() {
-  if (!selectedId.value || roadFirst.value) return
-  store.travelTo(selectedId.value)
+/** встреча в пути открывается сама — номера параграфов главы «Дорога» игроку не нужны */
+const toEncounter = () => router.push('/location/doroga')
+async function go(to = selectedId.value) {
+  if (!to || roadFirst.value) return
   selectedId.value = null
+  await store.travelTo(to)
+  if (fog.value && store.game?.pendingRoad.length) void toEncounter()
 }
 function enter(locationId: string) {
   store.enterLocation(locationId)
@@ -106,30 +120,41 @@ function enter(locationId: string) {
           <line v-for="(s, i) in routeSegments" :key="i" :x1="s[0]" :y1="s[1]" :x2="s[2]" :y2="s[3]" class="route-line" />
         </svg>
         <button v-for="n in shownNodes" :key="n.id" class="map-node"
-          :class="{ junction: !n.locationId, current: n.id === current?.id, selected: n.id === selectedId, visited: isVisited(n.locationId), 'anchor-left': !!n.locationId && n.x < 0.14, 'anchor-right': !!n.locationId && n.x > 0.86 }"
-          :style="{ left: n.x * 100 + '%', top: n.y * 100 + '%' }" :title="n.name" @click="selectedId = n.id">
+          :class="{ cross: !n.locationId, current: n.id === current?.id, selected: n.id === selectedId, visited: isVisited(n.locationId), 'anchor-left': !!n.locationId && n.x < 0.14, 'anchor-right': !!n.locationId && n.x > 0.86 }"
+          :style="{ left: n.x * 100 + '%', top: n.y * 100 + '%' }" :title="n.name" :aria-label="n.name" @click="selectedId = n.id">
           <span v-if="n.locationId" class="map-name">{{ n.name }}<span v-if="isVisited(n.locationId)" class="visited-mark"> ✓</span></span>
         </button>
       </div>
       </div>
-      <p class="small muted map-hint">Карту можно листать вбок. Нажмите город, чтобы проложить путь.</p>
+      <p class="small muted map-hint">Карту можно листать вбок. Нажмите город или крест на дороге, чтобы проложить путь.</p>
     </div>
     <div>
       <div class="card">
-        <h2>День {{ store.game?.day }} <HintTip align="right" label="Как путешествовать">Перемещаться можно только по дорогам, 1 клетка в день (верхом — 2, на призрачном драконе — 3). За каждый день пути возможна случайная встреча.<template v-if="fog"> Карта открывается по мере пути: видны места, где партия была, и куда от них ведут дороги.</template></HintTip></h2>
+        <h2>День {{ store.game?.day }} <HintTip align="right" label="Как путешествовать">Идти можно только по дорогам: клетка (красный крест) в день, верхом — две, на призрачном драконе — три. Остановиться можно в городе или на любом кресте. Каждый день пути возможна встреча — она останавливает партию там, где случилась.<template v-if="fog"> Карта открывается по мере пути: видны места, где партия была, и дороги от них до ближайших городов и развилок.</template></HintTip></h2>
         <p>Партия: <b>{{ current?.name ?? '—' }}</b></p>
-        <p v-if="roadFirst" class="small" style="color:var(--note)">Сначала разыграйте встречи в пути.</p>
-        <button v-else-if="current?.locationId" class="primary" @click="enter(current.locationId)">Войти: {{ idx.locationById.get(current.locationId)?.name }}</button>
+        <template v-if="roadFirst">
+          <p class="small" style="color:var(--note)">В пути встреча — пока она не разыграна, дальше не пройти.</p>
+          <button class="primary" @click="toEncounter">К встрече</button>
+        </template>
+        <template v-else>
+          <button v-if="current?.locationId" class="primary" @click="enter(current.locationId)">Войти: {{ idx.locationById.get(current.locationId)?.name }}</button>
+          <p v-else-if="!journey" class="small muted">Партия на дороге. Выберите на карте, куда идти: город или крест.</p>
+          <template v-if="journey">
+            <p class="small muted" style="margin-top:.6rem">Партия шла сюда: <b>{{ journey.name }}</b> — ещё {{ journey.days }} {{ plural(journey.days, 'день', 'дня', 'дней') }} пути.</p>
+            <button :class="{ primary: !current?.locationId }" @click="go(journey.id)">Продолжить путь</button>
+          </template>
+        </template>
       </div>
       <div class="card map-route-card" v-if="selected && selected.id !== current?.id">
         <h3>{{ selected.name }}<span v-if="chapter" class="small muted" style="font-family:var(--font);margin-left:.4rem">глава «{{ chapter }}»</span></h3>
-        <p v-if="route">Путь: {{ route.nodes.length - 1 }} {{ plural(route.nodes.length - 1, 'участок', 'участка', 'участков') }} дороги, <b>{{ days }} {{ plural(days, 'день', 'дня', 'дней') }}</b><span v-if="how"> ({{ how }})</span>.</p>
+        <p v-if="route">Путь: {{ route.days }} {{ plural(route.days, 'клетка', 'клетки', 'клеток') }}, <b>{{ days }} {{ plural(days, 'день', 'дня', 'дней') }}</b><span v-if="how"> ({{ how }})</span>.</p>
         <p v-else class="muted">Дороги туда нет.</p>
-        <button class="primary" :disabled="!route || roadFirst" @click="go">Отправиться</button>
+        <button class="primary" :disabled="!route || roadFirst" @click="go()">Отправиться</button>
       </div>
-      <div class="card" v-if="store.game?.pendingRoad.length">
+      <!-- ведущий с инструментами выбирает встречу сам; игрокам она открывается без номеров -->
+      <div class="card" v-if="!fog && store.game?.pendingRoad.length">
         <h3>Встречи в пути</h3>
-        <p class="small muted">Прочитайте параграфы главы «Дорога»:</p>
+        <p class="small muted">Параграфы главы «Дорога»:</p>
         <div class="row">
           <button v-for="(n, i) in store.game.pendingRoad" :key="i" @click="router.push({ path: '/location/doroga', query: { p: n } })">Дорога {{ n }}</button>
         </div>
@@ -138,7 +163,16 @@ function enter(locationId: string) {
       <div v-if="selected && selected.id !== current?.id" class="map-action">
         <div class="grow"><b>{{ selected.name }}</b><span v-if="chapter" class="small muted"> · «{{ chapter }}»</span><div class="small muted">{{ route ? `${days} ${plural(days, 'день', 'дня', 'дней')} пути${how ? `, ${how}` : ''}` : 'дороги туда нет' }}</div></div>
         <button class="ghost icon" aria-label="Отменить выбор" @click="selectedId = null">✕</button>
-        <button class="primary" :disabled="!route || roadFirst" @click="go">Отправиться</button>
+        <button class="primary" :disabled="!route || roadFirst" @click="go()">Отправиться</button>
+      </div>
+      <!-- телефон: встреча в пути и прерванный путь — той же плашкой, карточка с ними ниже карты -->
+      <div v-else-if="roadFirst" class="map-action">
+        <div class="grow"><b>В пути встреча</b><div class="small muted">пока она не разыграна, дальше не пройти</div></div>
+        <button class="primary" @click="toEncounter">К встрече</button>
+      </div>
+      <div v-else-if="journey" class="map-action">
+        <div class="grow"><b>{{ journey.name }}</b><div class="small muted">ещё {{ journey.days }} {{ plural(journey.days, 'день', 'дня', 'дней') }} пути</div></div>
+        <button class="primary" @click="go(journey.id)">Продолжить путь</button>
       </div>
       <!-- описание любой локации из любого места — инструмент ведущего: игроки читают только там, куда дошли -->
       <div v-if="store.gmTools" class="card tight">

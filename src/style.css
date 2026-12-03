@@ -598,17 +598,22 @@ button.bought, table.shop tr.unfit button.bought { color: var(--ok); border-colo
   min-height: 0; box-shadow: 0 2px 8px rgba(0, 0, 0, .55);
 }
 @media (hover: hover) { .map-node:hover:not(:disabled) { background: var(--surface-3); border-color: var(--stone-hi); } }
-.map-node.junction { padding: 0; width: 12px; height: 12px; border-radius: 50%; border-color: var(--faint); }
+/* крест на дороге — клетка пути: кольцо вокруг нарисованного креста, сам крест виден сквозь него */
+.map-wrap .map-node.cross { padding: 0; width: 18px; height: 18px; border-radius: 50%; background: rgba(8, 12, 10, .1); border: 1.5px solid rgba(255, 246, 220, .7); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
+@media (hover: hover) { .map-node.cross:hover:not(:disabled) { background: rgba(196, 30, 58, .45); border-color: #fff; } }
+/* партия на кресте — красная фишка */
+.map-wrap .map-node.cross.current { width: 20px; height: 20px; background: linear-gradient(180deg, #e63d58, #a3152d); border-color: #ffd9df; box-shadow: 0 0 0 2px rgba(0, 0, 0, .7), 0 0 12px rgba(230, 61, 88, .95); }
+.map-wrap .map-node.cross.selected:not(.current) { border-color: #9be8ba; background: rgba(143, 211, 168, .35); }
 /* названия городов напечатаны на самой карте: там, где есть мышь, метка сжата до знака и раскрывается под курсором;
    у города, где стоит партия, и у выбранного она видна всегда. На тач-экране метки остаются: карта там мелкая */
 @media (hover: hover) and (pointer: fine) {
   /* знак — пустой ромб: рисунок города под ним виден */
-  .map-node:not(.junction):not(.current):not(.selected) {
+  .map-node:not(.cross):not(.current):not(.selected) {
     width: 16px; height: 16px; padding: 0; transform: translate(-50%, -50%) rotate(45deg); border-radius: 2px;
     background: rgba(8, 12, 10, .18); border: 2px solid #fff6dc; box-shadow: 0 0 0 1px rgba(0, 0, 0, .75), 0 0 9px rgba(0, 0, 0, .65), inset 0 0 0 1px rgba(0, 0, 0, .55);
   }
-  .map-node:not(.junction):not(.current):not(.selected):hover { background: rgba(196, 30, 58, .55); border-color: #fff; }
-  .map-node:not(.junction):not(.current):not(.selected) .map-name {
+  .map-node:not(.cross):not(.current):not(.selected):hover { background: rgba(196, 30, 58, .55); border-color: #fff; }
+  .map-node:not(.cross):not(.current):not(.selected) .map-name {
     position: absolute; left: 50%; top: 50%; transform: rotate(-45deg) translate(-50%, calc(-100% - 15px)); transform-origin: 0 0; z-index: 2; pointer-events: none;
     padding: .12rem .5rem; border-radius: 3px; border: 1px solid var(--stone); background: rgba(8, 12, 10, .94); box-shadow: 0 2px 8px rgba(0, 0, 0, .55);
     opacity: 0; transition: opacity .12s;
@@ -616,9 +621,9 @@ button.bought, table.shop tr.unfit button.bought { color: var(--ok); border-colo
   /* у края карты подпись не уходит за край */
   .map-node.anchor-left:not(.current):not(.selected) .map-name { transform: rotate(-45deg) translate(-14px, calc(-100% - 15px)); }
   .map-node.anchor-right:not(.current):not(.selected) .map-name { transform: rotate(-45deg) translate(calc(-100% + 14px), calc(-100% - 15px)); }
-  .map-node:not(.junction):not(.current):not(.selected):is(:hover, :focus-visible) { z-index: 3; }
-  .map-node:not(.junction):not(.current):not(.selected):is(:hover, :focus-visible) .map-name { opacity: 1; }
-  .map-node.visited:not(.junction):not(.current):not(.selected) { border-color: #9be8ba; }
+  .map-node:not(.cross):not(.current):not(.selected):is(:hover, :focus-visible) { z-index: 3; }
+  .map-node:not(.cross):not(.current):not(.selected):is(:hover, :focus-visible) .map-name { opacity: 1; }
+  .map-node.visited:not(.cross):not(.current):not(.selected) { border-color: #9be8ba; }
 }
 /* палец промахивается мимо мелкой метки — невидимое поле вокруг расширяет область нажатия */
 @media (pointer: coarse) { .map-node::after { content: ''; position: absolute; inset: -9px -4px; } }
@@ -684,6 +689,9 @@ button.bought, table.shop tr.unfit button.bought { color: var(--ok); border-colo
 }
 @media (hover: hover) { .branch-head:hover:not(:disabled) { border-color: var(--stone); border-left-color: var(--blood-2); } }
 .branch-body { margin-top: .5rem; }
+
+/* встреча в пути: чем закончить и куда дальше */
+.road-next { margin-top: .9rem; padding-top: .7rem; border-top: 1px solid var(--line-2); display: grid; gap: .5rem; }
 
 /* ---------- уведомление ---------- */
 .notice {

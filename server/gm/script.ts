@@ -643,7 +643,8 @@ export class ScriptedGm {
         const enc = ev.encounters ?? []
         // встреча может повториться в другом походе — взятое на ней в прошлый раз снова доступно
         if (enc.length) room.script.taken = (room.script.taken ?? []).filter((k) => !enc.some((n) => k.startsWith(`doroga:${n}:`)))
-        this.say(room, `${ev.text}${enc.length ? '' : ' Куда дальше? Войдите в локацию с карты.'}`)
+        const inTown = !!room.world?.nodes.find((x) => x.id === room.state.worldNodeId)?.locationId
+        this.say(room, `${ev.text}${enc.length ? '' : inTown ? ' Куда дальше? Войдите в локацию с карты.' : ' Куда дальше? Выберите путь на карте.'}`)
         for (const n of enc) this.presentParagraph(room, 'doroga', n)
       } else if (ev.type === 'enter') {
         const loc = room.state.locationId ? idx.locationById.get(room.state.locationId) : null

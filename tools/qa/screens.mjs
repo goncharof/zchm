@@ -70,7 +70,7 @@ async function run(label, viewport, touch = false) {
   await page.waitForSelector('.map-node')
   await shot('05-map')
   // игрок: карта в тумане (старт и соседние узлы), в помещении нет кнопок обхода
-  if (await page.locator('.map-node').count() >= 10) problems.push(`[${label}] карта мира открыта игроку целиком`)
+  if (await page.locator('.map-node:not(.cross)').count() >= 10) problems.push(`[${label}] карта мира открыта игроку целиком`)
   await page.getByRole('button', { name: /^Войти/ }).click()
   // по плану идут из помещения в соседнее: у входа виден один выход, сетки всех номеров нет, план в тумане
   await page.waitForSelector('.exits button')
@@ -93,6 +93,13 @@ async function run(label, viewport, touch = false) {
   await page.goto(BASE + '#/party')
   await page.getByRole('checkbox', { name: 'режим ведущего' }).check()
   await page.goto(BASE + '#/map')
+  await page.waitForSelector('.map-node')
+  // встреча в пути останавливает партию на кресте дороги: ведущий доводит её до города
+  for (let i = 0; i < 12 && !(await page.getByRole('button', { name: /^Войти/ }).count()); i++) {
+    await page.locator('.map-node', { hasText: 'Северный' }).click()
+    await page.getByRole('button', { name: 'Отправиться' }).click()
+    await page.waitForTimeout(200)
+  }
   await page.getByRole('button', { name: /^Войти/ }).click()
   await page.waitForSelector('.numgrid')
   await page.locator('.numgrid button').nth(0).click()

@@ -126,6 +126,22 @@ export function openChoices(root: BookNode, place: string, claimed: readonly str
   })
 }
 
+/** Что в открытом параграфе обязательно, но ещё не разыграно, — встреча в пути не отпускает партию, пока это есть:
+ *  `fight` — монстры нападают сами, а боя ещё не было; `dice` — не брошен кубик по списку исходов; `effects` — не
+ *  приняты последствия открытого этапа; `luck` — не пройдена проверка удачи, неудача в которой чем-то грозит (у этапа
+ *  есть исход «неудача»). Выбор вариантов и добровольное («поймать единорога — удача 12») обязательным не считается. */
+export type Unresolved = 'fight' | 'dice' | 'effects' | 'luck'
+export function unresolved(root: BookNode, place: string, claimed: readonly string[] = []): Unresolved | null {
+  for (const n of openNodes(root, place, claimed)) {
+    const has = (...what: BookResult[]) => what.some((w) => hasResult(place, n.id, claimed, w))
+    if (n.hints?.attack && canFightHints(n.hints) && !has('won', 'fled', 'lost')) return 'fight'
+    if (n.dice && !n.dice.repeat && !claimed.some((k) => k.startsWith(`${place}:${diceKey(n)}:roll=`))) return 'dice'
+    if (n.effects?.length && !claimed.includes(`${place}:${n.id}:fx`)) return 'effects'
+    if (n.hints?.luck?.length && !has('ok', 'fail') && (n.then ?? []).some((c) => c.on === 'fail')) return 'luck'
+  }
+  return null
+}
+
 /** Текст этапа для игроков: без пометок ведущего. Если пометку вырезали из середины («…сидит раненый берсеркер
  *  (у берсеркера 5 жизней). Кровь течет…»), а следующий кусок начинается с заглавной — между ними ставится точка */
 export function nodeText(n: BookNode): string {

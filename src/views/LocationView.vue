@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { paragraphText } from '@/game/book'
-import { allNodes, paragraphTree } from '@/game/tree'
+import { allNodes, paragraphTree, unresolved } from '@/game/tree'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { LogOut, Map as MapIcon, Maximize2, Minimize2, Store, Swords } from 'lucide-vue-next'
@@ -45,14 +45,11 @@ const hideText = computed(() => store.aiGm || (store.online && !store.isGm))
 const tools = computed(() => store.gmTools)
 /** читать можно там, где партия: в своей локации; глава «Дорога» — только выпавшие встречи в пути */
 const here = computed(() => tools.value || props.id === 'doroga' || store.game?.locationId === props.id)
-// встреча в пути, которую партия сейчас разыгрывает: из списка ожидающих она уходит, как только открыта,
-// а после боя к ней возвращаются — номер помнит вкладка
-const ROAD_KEY = 'zchm.road.open'
-function roadOpen(): number | null { try { return Number(sessionStorage.getItem(ROAD_KEY)) || null } catch { return null } }
+// в пути читают только встречу, которая случилась: она ждёт в state.pendingRoad, пока не разыграна
 function canOpen(n: number): boolean {
   if (tools.value) return true
   if (!here.value) return false
-  return props.id !== 'doroga' || !!store.game?.pendingRoad.includes(n) || roadOpen() === n
+  return props.id !== 'doroga' || !!store.game?.pendingRoad.includes(n)
 }
 /** план локации как граф помещений. ХАУСРУЛ: игроки идут из помещения в соседнее и видят только выходы оттуда, где
  *  стоят; ведущий с инструментами и локация без разметки плана — по номерам, как раньше */
@@ -201,18 +198,14 @@ function open(n: number) {
   revealed.value = false
   fullText.value = false
   lastFinal.value = ''
-  // игроки помещения сами не отмечают: вошли — значит, были; встреча в пути считается состоявшейся
-  if (!tools.value && !hideText.value) {
-    if (!visited.value.includes(n)) void store.markVisited(props.id, n)
-    if (props.id === 'doroga' && store.game?.pendingRoad.includes(n)) {
-      try { sessionStorage.setItem(ROAD_KEY, String(n)) } catch { /* без хранилища к встрече не вернуться после боя */ }
-      void store.dismissRoad(n)
-    }
-  }
+  // игроки помещения сами не отмечают: вошли — значит, были. Встреча в пути остаётся за партией, пока не разыграна
+  if (!tools.value && !hideText.value && !visited.value.includes(n)) void store.markVisited(props.id, n)
 }
+/** встреча в пути, на которой стоит партия: открывается сама, без номеров */
+const roadNext = () => (props.id === 'doroga' && !tools.value ? store.game?.pendingRoad[0] ?? 0 : 0)
 onMounted(async () => {
   if (store.game && store.game.locationId !== props.id && props.id !== 'doroga' && store.worldNode?.locationId === props.id) await store.enterLocation(props.id)
-  const p = Number(route.query.p)
+  const p = Number(route.query.p) || roadNext()
   if (p) open(p)
 })
 // по плану текст показывает то помещение, где партия стоит (в сетевой игре её ведёт любой из игроков)
@@ -253,6 +246,31 @@ function next() {
   if (nxt) open(nxt.n)
 }
 function leave() { store.leaveLocation(); router.push('/map') }
+
+// ---------- встреча в пути ----------
+/** встреча на экране ещё за партией (не разыграна и не отпущена) */
+const roadHere = computed(() => props.id === 'doroga' && !tools.value && !hideText.value && current.value !== null && !!store.game?.pendingRoad.includes(current.value))
+/** почему партию ещё не отпускает: бой, бросок, последствия, опасная проверка удачи (src/game/tree.ts, unresolved) */
+const roadWhy = computed(() => {
+  if (!roadHere.value || !paragraph.value) return ''
+  if (store.game?.combat && !store.game.combat.finished) return 'Сначала закончите бой.'
+  const what = unresolved(paragraphTree(paragraph.value), `doroga:${paragraph.value.n}`, store.game?.claimed ?? [])
+  return what === 'fight' ? 'На партию нападают — сначала бой.' : what === 'dice' ? 'Сначала бросьте кубик.' : what === 'effects' ? 'Сначала примите последствия.' : what === 'luck' ? 'Сначала проверьте удачу.' : ''
+})
+/** куда партия шла, когда её остановила встреча */
+const journeyName = computed(() => store.world?.nodes.find((n) => n.id === store.game?.journey)?.name ?? '')
+/** встреча разыграна: идти дальше к цели (в пути может случиться новая встреча) или остаться на этой клетке */
+async function roadOn(onward: boolean) {
+  if (roadWhy.value || current.value === null) return
+  await store.dismissRoad(current.value)
+  const to = store.game?.journey
+  if (onward && to) await store.travelTo(to)
+  const nxt = roadNext()
+  if (!nxt) { void router.push('/map'); return }
+  current.value = null
+  await router.replace({ path: '/location/doroga', query: { p: nxt } })
+  open(nxt)
+}
 async function finalAttack() {
   if (!heroUid.value) return
   // зал с фонтаном считается пройденным, как только в нём начали схватку (иначе движок не пускает в дуэль)
@@ -276,7 +294,7 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
   <div v-if="!loc" class="card">Локация не найдена.</div>
   <template v-else>
     <div class="row between" style="margin-bottom:.6rem">
-      <h1 :title="`Книга Жизни, стр. ${loc.pages[0]}–${loc.pages[1]}`">{{ loc.name }} <span v-if="tools" class="badge">Книга Жизни, стр. {{ loc.pages[0] }}–{{ loc.pages[1] }}</span> <span v-if="visitedCount" class="badge accent">пройдено {{ visitedCount }} из {{ loc.paragraphs.length }}</span></h1>
+      <h1 :title="`Книга Жизни, стр. ${loc.pages[0]}–${loc.pages[1]}`">{{ loc.name }} <span v-if="tools" class="badge">Книга Жизни, стр. {{ loc.pages[0] }}–{{ loc.pages[1] }}</span> <span v-if="visitedCount && (id !== 'doroga' || tools)" class="badge accent">пройдено {{ visitedCount }} из {{ loc.paragraphs.length }}</span></h1>
       <div class="row loc-tools">
         <router-link v-if="services.includes('shop') || services.includes('tavern')" class="btn" to="/shop" aria-label="Лавка и трактир"><Store :size="16" aria-hidden="true" /><span>Лавка<span class="hide-phone"> / трактир</span></span></router-link>
         <button v-if="tools" aria-label="Произвольный бой" title="Бой с любыми монстрами из Бестиария" @click="picker = true"><Swords :size="16" aria-hidden="true" /><span class="hide-phone">Произвольный бой</span><span class="phone-only">Бой</span></button>
@@ -289,7 +307,7 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
       <router-link class="btn small danger" to="/combat">На экран боя</router-link>
     </div>
     <div v-if="notes.length" class="card tight small"><b>Напоминание:</b> {{ notes.join(' ') }}</div>
-    <div v-if="id === 'doroga' && store.game?.pendingRoad.length" class="card tight row">
+    <div v-if="id === 'doroga' && tools && store.game?.pendingRoad.length" class="card tight row">
       <b>Встречи в пути:</b>
       <button v-for="(n, i) in store.game.pendingRoad" :key="i" class="small" @click="open(n)">§ {{ n }}</button>
     </div>
@@ -300,7 +318,7 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
     <div v-else class="loc-layout" :class="{ 'chat-first': hideText }">
       <div class="loc-nums">
         <div v-if="id === 'doroga' && !tools && !hideText" class="card tight">
-          <p class="small muted" style="margin:0">{{ store.game?.pendingRoad.length ? 'В пути случились встречи — откройте их по порядку.' : paragraph ? 'Встреча в пути. Когда она разыграна, возвращайтесь к карте.' : 'Встреч в пути нет.' }}</p>
+          <p class="small muted" style="margin:0">{{ roadHere ? 'В пути случилась встреча. Разыграйте её — и партия пойдёт дальше.' : 'Встреч в пути нет — возвращайтесь к карте.' }}</p>
         </div>
         <div v-else-if="walk" class="card tight">
           <p style="margin:0 0 .5rem"><b>{{ hereTitle }}</b> {{ around }} <HintTip label="Как ходить по локации">Идти можно в соседнее помещение или вернуться в пройденное. План открывается по мере пути.</HintTip></p>
@@ -357,7 +375,7 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
         <div v-else-if="!paragraph" class="card empty">{{ !walk ? 'Выберите номер параграфа.' : isYard(room) ? `${hereTitle} Здесь тихо — выберите, куда идти дальше.` : 'Партия у входа в локацию. Выберите, куда идти.' }}</div>
         <div v-else class="card">
           <div class="row between">
-            <h2>§ {{ paragraph.n }} <HintTip v-if="staged && !fullText && (!gm || revealed)" label="Как читать параграф">Варианты со стрелкой — выбор партии. Исходы боя, проверки удачи и броска откроются сами.</HintTip></h2>
+            <h2>{{ id === 'doroga' && !tools ? 'Встреча в пути' : `§ ${paragraph.n}` }} <HintTip v-if="staged && !fullText && (!gm || revealed)" label="Как читать параграф">Варианты со стрелкой — выбор партии. Исходы боя, проверки удачи и броска откроются сами.</HintTip></h2>
             <div class="row">
               <label class="row small" style="gap:.3rem">Действует
                 <select v-model="heroUid" class="small"><option v-for="h in activeHeroes" :key="h.uid" :value="h.uid">{{ h.name }}</option></select>
@@ -385,6 +403,15 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
           </div>
           <div v-else-if="id === 'krepost-korolya-nazgulov' && current === 22" class="row" style="margin-top:.6rem">
             <button class="small" @click="fountain">Выпить из фонтана (+5 жизней каждому)</button>
+          </div>
+
+          <!-- встреча в пути не отпускает, пока не разыграна; потом — дальше к цели или остаться на этой клетке -->
+          <div v-if="roadHere" class="road-next">
+            <p v-if="roadWhy" class="small" style="color:var(--note);margin:0">{{ roadWhy }}</p>
+            <div class="row">
+              <button class="primary" :disabled="!!roadWhy" @click="roadOn(true)">{{ journeyName ? `Продолжить путь: ${journeyName}` : 'Встреча позади — к карте' }}</button>
+              <button v-if="journeyName" class="small" :disabled="!!roadWhy" @click="roadOn(false)">Остаться здесь</button>
+            </div>
           </div>
 
           <!-- ручные инструменты ведущего: игроки проходят параграф по этапам, без «пропустить» и правки героев -->

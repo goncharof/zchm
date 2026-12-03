@@ -13,7 +13,7 @@ import { lastReceipt, shopStamp } from '@/engine/shop'
 import { k18, roll, rollFormula } from '@/engine/dice'
 import { castSpell, type CastResult } from '@/engine/spells'
 import { makeAlly, cleanupAfterCombat, grantRoundActions, heroRoll, endHeroesTurn as endHeroesTurnEngine, closeToMelee, finishCombat, heroAttack, heroFlee, heroSkip, markActed, monstersTurn, startCombat, type EncounterSpec } from '@/engine/combat'
-import { rollRoadEncounters, shortestRoute } from '@/engine/world'
+import { rollRoadEncounter, routeStops, shortestRoute, travelSpeed } from '@/engine/world'
 import { TROPHIES, takeLootItem } from '@/engine/loot'
 import { plural } from '@/ui/format'
 import { allNodes, effectLabel, findNode, gameHasOutcomes, gameLimit, gamesPlayed, paragraphTree } from './tree'
@@ -395,33 +395,54 @@ export class GameSession {
   }
 
   // ---------- мир и локации ----------
+  /** Путь по карте: клетка в день (верхом — две, на призрачном драконе — три), каждый день — бросок на встречу
+   *  (ХАУСРУЛ: к6, на 1–2). Встреча останавливает партию на клетке, где случилась: её разыгрывают, потом идут дальше
+   *  (`state.journey` помнит, куда шли) или сворачивают. Остановиться можно на любом кресте дороги. */
   travelTo(nodeId: string): void {
     if (!this.world || !this.state.worldNodeId) throw new GameError('Карта мира не загружена')
     this.noFight()
-    const route = shortestRoute(this.world, this.state.worldNodeId, nodeId)
+    const from = this.state.worldNodeId
+    const target = this.world.nodes.find((n) => n.id === nodeId)
+    if (target?.kind === 'fork') throw new GameError('На развилке клетки нет — выберите крест или город')
+    const route = shortestRoute(this.world, from, nodeId)
     if (!route) throw new GameError('Туда нет дороги')
-    // верхом — если конь есть у каждого живого (погибших везут)
+    if (from === nodeId) { delete this.state.journey; return }
+    // верхом — если конь есть у каждого живого (погибших везут); призрачный дракон несёт всю партию до конца перехода
     const living = this.heroes.filter((h) => !h.status.dead)
     const allMounted = living.length > 0 && living.every((h) => h.inventory.some((e) => e.kind === 'item' && e.ref === 'kon'))
-    // призрачный дракон несёт всю партию: три клетки за день (стр. 39), на один переход
     const flying = !!this.state.flight
-    const days = flying ? Math.ceil(route.days / 3) : allMounted ? Math.ceil(route.days / 2) : route.days
-    delete this.state.flight
+    const speed = travelSpeed(allMounted, flying)
+    const stops = routeStops(this.world, route)
     const road = idx.locationById.get('doroga')
-    const encounters = rollRoadEncounters(days, road ? road.paragraphs.map((p) => p.n) : [])
+    const numbers = road ? road.paragraphs.map((p) => p.n) : []
+    let at = from, days = 0, done = 0
+    let met: number | null = null
+    while (done < stops.length && met === null) {
+      done = Math.min(stops.length, done + speed)
+      at = stops[done - 1]
+      days++
+      met = rollRoadEncounter(numbers)
+    }
+    const arrived = at === nodeId
     this.state.day += days
-    this.state.worldNodeId = nodeId
-    // карта открывается постепенно: партия запоминает все узлы, через которые прошла
-    this.state.seenNodes = [...new Set([...(this.state.seenNodes ?? []), ...route.nodes])]
+    this.state.worldNodeId = at
+    // карта открывается постепенно: партия запоминает все точки, через которые прошла
+    this.state.seenNodes = [...new Set([...(this.state.seenNodes ?? []), ...route.nodes.slice(0, route.nodes.indexOf(at) + 1)])]
     this.state.locationId = null
     this.state.room = null
     this.state.heading = null
-    this.state.pendingRoad.push(...encounters)
-    // встреча в пути может повториться в другом походе — прежние отметки взятого на ней не действуют
-    if (encounters.length && this.state.claimed) this.state.claimed = this.state.claimed.filter((k) => !encounters.some((n) => k.startsWith(`doroga:${n}:`)))
-    const target = this.world.nodes.find((n) => n.id === nodeId)
-    const legs = route.nodes.length - 1
-    this.log(`Переход: ${legs} ${plural(legs, 'участок', 'участка', 'участков')} дороги, ${days} ${plural(days, 'день', 'дня', 'дней')} пути${flying ? ' на призрачном драконе' : allMounted ? ' верхом' : ''}. Прибытие — ${target?.name ?? nodeId}, день ${this.state.day}.${encounters.length ? ` В пути ${plural(encounters.length, 'случилась', 'случились', 'случилось')} ${encounters.length} ${plural(encounters.length, 'встреча', 'встречи', 'встреч')}: «Дорога», ${encounters.map((n) => `§ ${n}`).join(', ')}.` : ''}`)
+    if (arrived) { delete this.state.journey; delete this.state.flight } else this.state.journey = nodeId
+    if (met !== null) {
+      const n = met
+      this.state.pendingRoad.push(n)
+      // встреча в пути может повториться в другом походе — прежние отметки взятого на ней не действуют
+      if (this.state.claimed) this.state.claimed = this.state.claimed.filter((k) => !k.startsWith(`doroga:${n}:`))
+    }
+    const how = flying ? ' на призрачном драконе' : allMounted ? ' верхом' : ''
+    const here = this.world.nodes.find((n) => n.id === at)?.name ?? at
+    const took = `${days} ${plural(days, 'день', 'дня', 'дней')} пути${how}`
+    if (arrived) this.log(`Переход: ${took}. Прибытие — ${target?.name ?? nodeId}, день ${this.state.day}.${met !== null ? ' На подходе — встреча в пути.' : ''}`)
+    else this.log(`В пути: ${took}, день ${this.state.day}. Встреча в пути останавливает партию (${here}); до цели — «${target?.name ?? nodeId}» — ещё ${stops.length - done} ${plural(stops.length - done, 'клетка', 'клетки', 'клеток')}.`)
   }
   enterLocation(locationId: string): void {
     if (!idx.locationById.has(locationId)) throw new GameError('Нет такой локации')
@@ -432,6 +453,7 @@ export class GameSession {
       if (node?.locationId !== locationId) throw new GameError('Сначала дойдите до этой локации по карте')
     }
     this.state.locationId = locationId
+    delete this.state.journey
     // партия у входа: в помещения идут по плану, из одного в соседнее
     this.state.room = null
     this.state.heading = idx.planById.get(locationId)?.entrances[0]?.heading ?? null

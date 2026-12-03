@@ -55,6 +55,33 @@ async function winFight(g: { s: GameServer; j: { code: string }; c: NetClient; c
 async function goTo(g: { s: GameServer; j: { code: string } }, nodeId: string) { (await g.s.store.get(g.j.code))!.state.worldNodeId = nodeId }
 
 describe('сценарный ведущий', () => {
+  it('встреча в пути останавливает партию на кресте: ведущий говорит, где она, разыгрывает встречу, и путь продолжается', async () => {
+    const g = await setup()
+    // день первый — тихо, на второй — встреча (первый параграф главы «Дорога»)
+    const seq = [0.99, 0, 0]; let i = 0
+    setRng(() => seq[i++] ?? 0.99)
+    await g.c.call('travelTo', ['severnyy-fort'])
+    await until(() => g.chat.some((m) => m.from === 'gm' && m.text.includes('Партия в пути')))
+    const said = g.chat.filter((m) => m.from === 'gm').map((m) => m.text).join('\n')
+    expect(said).toContain('Партия в пути (Дорога: Северный Форт — Золотой Город), день 3; шли в «Северный Форт».')
+    expect(said).toContain('В пути (§ 1).')
+    expect([g.state.worldNodeId, g.state.journey]).toEqual(['x-21', 'severnyy-fort'])
+    // ведущий разыгрывает встречу сам: здесь на партию нападают — пока бой идёт, дальше не уйти
+    await until(() => g.state.pendingRoad.length === 0)
+    await expect(g.c.call('travelTo', ['severnyy-fort'])).rejects.toThrow(/закончите бой/)
+    await winFight(g)
+    setRng(() => 0.99)
+    await g.c.call('travelTo', ['severnyy-fort'])
+    await until(() => g.state.worldNodeId === 'severnyy-fort')
+    expect(g.state.journey).toBeUndefined()
+    await until(() => lastGm(g.chat).text.includes('Партия прибыла: Северный Форт, день 4.'))
+    // остановка на кресте без встречи: в локацию отсюда не войти, ведущий зовёт к карте
+    await g.c.call('travelTo', ['x-19'])
+    await until(() => lastGm(g.chat).text.includes('Партия прибыла: Дорога: Крепость Рыцарей — Северный Форт'))
+    expect(lastGm(g.chat).text).toContain('Выберите путь на карте.')
+    await expect(g.c.call('enterLocation', ['severnyy-fort'])).rejects.toThrow(/дойдите/)
+  })
+
   it('вход в локацию, номер помещения → этапы по книге: бой, после победы дверь (удача или отмычки), за дверью выбор', async () => {
     const g = await setup()
     await g.c.call('enterLocation', ['zolotoy-gorod'])

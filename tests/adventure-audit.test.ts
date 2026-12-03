@@ -4,6 +4,7 @@ import world from '@/data/world.json'
 import type { WorldMap } from '@/types'
 import { idx } from '@/data'
 import { seededRng, setRng } from '@/engine/dice'
+import { shortestRoute } from '@/engine/world'
 import { rollSides } from '@/game/book'
 import { COMMANDS, GameSession, blankGame } from '@/game/session'
 
@@ -123,11 +124,16 @@ describe('аудит приключения', () => {
     expect(m.xp - xp).toBe(gained)
     const far = W.nodes.find((n) => n.id === 'zamok-chernogo-maga')!
     const day = s.state.day
-    s.travelTo(far.id)
-    const walked = s.state.log.at(-1)!.text
-    expect(walked).toContain('на призрачном драконе')
+    // встреча в пути может остановить партию — дракон несёт её до конца перехода
+    const cells = shortestRoute(W, s.state.worldNodeId!, far.id)!.days
+    for (let i = 0; i < 50 && s.state.worldNodeId !== far.id; i++) {
+      s.travelTo(far.id)
+      expect(s.state.log.at(-1)!.text).toContain('на призрачном драконе')
+      expect(!!s.state.flight).toBe(s.state.worldNodeId !== far.id)
+      s.state.pendingRoad = []
+    }
     expect(s.state.flight).toBeUndefined()
-    expect(s.state.day - day).toBeLessThanOrEqual(5)
+    expect(s.state.day - day).toBe(Math.ceil(cells / 3))
   })
 
   it('в зале Чёрного мага ветка «Если попадаете» больше не выдаёт корону и артефакт второй раз', () => {
