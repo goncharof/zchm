@@ -44,7 +44,9 @@ source/pdf ──(tools/*.py)──► src/data/*.json + public/img/**
   храбрость, `monsterCast` с учётом защит и отражения, `monsterAttack` с особыми атаками, отрастание голов
   `regrowHeads`) → новый раунд; `finishCombat` (подбор брошенного) и `cleanupAfterCombat`.
 - `spells.ts` — `resolveCost`, `canCast`, `castSpell` (все типы `SpellEffect`: урон, контроль монстров, ауры-варды, магическое оружие, призывы в `CombatState.allies`, опознание, лечение, воскрешение; опыт по формулам), хелперы `needsMonsterTarget/needsHeroTarget/needsEntryTarget/needsParam` для интерфейса.
-- `world.ts` — кратчайший путь (Дейкстра по дням), случайные встречи, список локаций с лавкой/трактиром.
+- `world.ts` — карта как граф клеток (локации, кресты дорог, развилки без креста): кратчайший путь по клеткам
+  (`shortestRoute`, `routeStops`), скорость (`travelSpeed`), бросок на встречу за день, туман (`knownNodes`), список
+  локаций с лавкой/трактиром. Переход по дням и остановка на встрече — `GameSession.travelTo` (`state.journey`).
 
 Движок мутирует переданные объекты (герои, состояние боя) и возвращает записи журнала. Он не знает о Vue и localStorage.
 
