@@ -92,6 +92,12 @@ async function run(label, viewport, touch = false) {
   // дальше — инструменты ведущего (произвольный бой, чтение любой локации, вход мимо встреч в пути): «Режим ведущего»
   await page.goto(BASE + '#/party')
   await page.getByRole('checkbox', { name: 'режим ведущего' }).check()
+  // встреча в пути могла начать бой сама (по книге монстры нападают): пока он идёт, партия не тронется — ведущий его прерывает
+  await page.goto(BASE + '#/combat')
+  if (await page.locator('.cb-more').count()) {
+    await page.locator('.cb-more').click()
+    await page.getByRole('button', { name: 'Прервать' }).click()
+  }
   await page.goto(BASE + '#/map')
   await page.waitForSelector('.map-node')
   // встреча в пути останавливает партию на кресте дороги: ведущий доводит её до города
