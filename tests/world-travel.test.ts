@@ -22,6 +22,8 @@ const days = (...hits: boolean[]) => { const seq = hits.flatMap((h) => (h ? [0, 
 const quiet = () => setRng(() => 0.99)
 const cells = (a: string, b: string) => shortestRoute(W, a, b)!.days
 const flush = async () => { await nextTick(); await new Promise((r) => setTimeout(r, 20)); await nextTick() }
+/** переход на экран: его модуль грузится лениво и на медленной машине не укладывается в пару тиков */
+const arrive = async (path: string) => { for (let i = 0; i < 150 && router.currentRoute.value.path !== path; i++) await flush(); await flush() }
 
 describe('карта мира: кресты и развилки', () => {
   it('каждый крест — клетка на дороге, развилка без креста — только поворот', () => {
@@ -167,7 +169,7 @@ describe('карта и встреча на экране', () => {
     let i = 0
     setRng(() => (i++ === 0 ? 0 : (pick + 0.5) / idx.locationById.get('doroga')!.paragraphs.length))
     node('Северный Форт')!.click(); await flush()
-    button('Отправиться')!.click(); await flush(); await flush()
+    button('Отправиться')!.click(); await arrive('/location/doroga')
     expect(router.currentRoute.value.path).toBe('/location/doroga')
     expect(store.game!.pendingRoad).toEqual([82])
     expect([store.game!.worldNodeId, store.game!.journey]).toEqual(['x-21', 'severnyy-fort'])
@@ -181,13 +183,13 @@ describe('карта и встреча на экране', () => {
     await router.push('/map'); await flush()
     expect(el.textContent).toContain('В пути встреча — пока она не разыграна, дальше не пройти.')
     expect(el.textContent).not.toContain('Дорога 82')
-    button('К встрече')!.click(); await flush(); await flush()
+    button('К встрече')!.click(); await arrive('/location/doroga')
     expect(router.currentRoute.value.path).toBe('/location/doroga')
 
     quiet()
     await store.luckCheck(store.heroes[0].uid, 13, 'doroga:82:a'); await flush()
     expect(onward().disabled).toBe(false)
-    onward().click(); await flush(); await flush()
+    onward().click(); await arrive('/map')
     expect(store.game!.pendingRoad).toEqual([])
     expect([store.game!.worldNodeId, store.game!.journey]).toEqual(['severnyy-fort', undefined])
     expect(router.currentRoute.value.path).toBe('/map')
