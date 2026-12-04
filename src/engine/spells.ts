@@ -7,6 +7,7 @@ import { k18, k6, roll, rollFormula } from './dice'
 import { addToInventory } from './inventory'
 import { BOTTLES } from './rules'
 import { UNDEAD, damageMonster, makeAlly, makeMonsterInstance } from './combat'
+import { livesWord, xpWord, roundsWord } from './words'
 
 export interface CastInput {
   hero: Hero
@@ -270,7 +271,7 @@ export function castSpell(input: CastInput): CastResult {
     if (effect.type === 'damage') {
       const dmg = rollSpellDamage(effect, hero.level, hero.lives)
       const lost = -changeLives(hero, -dmg.total)
-      log(entries, `${t.name} отражает «${spell.name}» — заклинание бьёт по ${hero.name}: −${lost} жизней (${dmg.detail}).`, 'damage')
+      log(entries, `${t.name} отражает «${spell.name}» — заклинание бьёт по ${hero.name}: −${livesWord(lost)} (${dmg.detail}).`, 'damage')
     } else log(entries, `${t.name} отражает «${spell.name}», и заклинание рассеивается.`, 'spell')
     return true
   }
@@ -316,11 +317,11 @@ export function castSpell(input: CastInput): CastResult {
           const d = damageMonster(t, amount)
           res.damage += d.dealt
           measured.damageXp += d.dealt * t.points
-          log(entries, `${t.name} теряет ${d.dealt} жизней (${dmg.detail}).${d.killed ? ` ${t.name} повержен!` : ` Осталось ${Math.max(0, t.lives)}.`}`, d.killed ? 'death' : 'damage')
+          log(entries, `${t.name} теряет ${livesWord(d.dealt)} (${dmg.detail}).${d.killed ? ` ${t.name} повержен!` : ` Осталось ${Math.max(0, t.lives)}.`}`, d.killed ? 'death' : 'damage')
           // «Землетрясение»: 1к18 жизней «на 1к6 раундов» — первый удар сразу, остальные в начале хода монстров
           if (spell.id === 'mage-zemletryasenie' && !d.killed) {
             t.quake = Math.max(t.quake ?? 0, k6() - 1)
-            if (t.quake) { t.dotBy = { ...t.dotBy, quake: hero.uid }; log(entries, `Земля под ${t.name} дрожит ещё ${t.quake} раунд(ов).`) }
+            if (t.quake) { t.dotBy = { ...t.dotBy, quake: hero.uid }; log(entries, `Земля под ${t.name} дрожит ещё ${roundsWord(t.quake)}.`) }
           }
         }
       }
@@ -342,7 +343,7 @@ export function castSpell(input: CastInput): CastResult {
       res.manaSpent = free ? 0 : use
       const healed = changeLives(target, Math.floor(use * effect.perMana))
       measured.healed = healed
-      log(entries, `${hero.name} — «${spell.name}»: ${target.name} +${healed} жизней за ${use} маны.`)
+      log(entries, `${hero.name} — «${spell.name}»: ${target.name} +${livesWord(healed)} за ${use} маны.`)
       break
     }
     case 'restore-all': {
@@ -368,7 +369,7 @@ export function castSpell(input: CastInput): CastResult {
         t.buffs.push({ source: spell.name, stat: effect.stat, amount: value, multiplier, rounds })
         shown ||= multiplier ? `×${value}` : (value >= 0 ? '+' : '') + value
       }
-      log(entries, `${targets.map((t) => t.name).join(', ')}: ${statName(effect.stat)} ${shown}${rounds > 0 ? ` на ${rounds} раунд(ов)` : ' до конца боя'}.`)
+      log(entries, `${targets.map((t) => t.name).join(', ')}: ${statName(effect.stat)} ${shown}${rounds > 0 ? ` на ${roundsWord(rounds)}` : ' до конца боя'}.`)
       break
     }
     case 'debuff': {
@@ -453,7 +454,7 @@ export function castSpell(input: CastInput): CastResult {
         t.buffs.push({ source: spell.name, stat: 'ward', ward: effect.kind, amount: effect.kind === 'reflect' ? hero.level : 0, rounds, charge, poolId })
         if (effect.kind === 'infinite-mana') t.mana = t.maxMana
       }
-      log(entries, `${targets.map((t) => t.name).join(', ')}: ${wardName(effect.kind)}${charge !== undefined ? ` (поглотит ${charge} уровней заклинаний на всех)` : ''}${rounds > 0 ? ` на ${rounds} раунд(ов)` : ''}.`)
+      log(entries, `${targets.map((t) => t.name).join(', ')}: ${wardName(effect.kind)}${charge !== undefined ? ` (поглотит ${charge} уровней заклинаний на всех)` : ''}${rounds > 0 ? ` на ${roundsWord(rounds)}` : ''}.`)
       break
     }
     case 'initiative': {
@@ -634,7 +635,7 @@ export function castSpell(input: CastInput): CastResult {
     res.xp = xp
     if (combat) combat.xpEarned[hero.uid] = (combat.xpEarned[hero.uid] ?? 0) + xp
     res.levelUps = gainXp(hero, xp, idx)
-    log(entries, `${hero.name} получает ${xp} очков опыта.`, 'xp')
+    log(entries, `${hero.name} получает ${xpWord(xp)}.`, 'xp')
   }
   return res
 }
@@ -644,14 +645,14 @@ function applyControl(kind: Extract<SpellEffect, { type: 'control' }>['kind'], t
     case 'sleep': {
       t.disabled = durationRounds(duration, hero.level)
       t.disabledKind = 'sleep'
-      log(entries, `${t.name} засыпает на ${t.disabled} раунд(ов) и беззащитен.`)
+      log(entries, `${t.name} засыпает на ${roundsWord(t.disabled)} и беззащитен.`)
       break
     }
     case 'paralysis': {
       t.disabled = k6()
       t.disabledKind = 'paralysis'
       t.dotBy = { ...t.dotBy, paralysis: hero.uid }
-      log(entries, `${t.name} парализован на ${t.disabled} раунд(ов), теряет 1к3 жизней за раунд.`)
+      log(entries, `${t.name} парализован на ${roundsWord(t.disabled)}, теряет 1к3 жизней за раунд.`)
       break
     }
     case 'petrify':
@@ -664,13 +665,13 @@ function applyControl(kind: Extract<SpellEffect, { type: 'control' }>['kind'], t
       measured.damageXp += d.dealt * t.points
       t.disabled = k6()
       t.disabledKind = 'freeze'
-      log(entries, `${t.name} превращается в глыбу льда: −${d.dealt} жизней, ${t.disabled} раунд(ов) без движения.${d.killed ? ` ${t.name} погибает.` : ''}`, d.killed ? 'death' : 'damage')
+      log(entries, `${t.name} превращается в глыбу льда: −${livesWord(d.dealt)}, ${roundsWord(t.disabled)} без движения.${d.killed ? ` ${t.name} погибает.` : ''}`, d.killed ? 'death' : 'damage')
       break
     }
     case 'web': {
       const d = damageMonster(t, Math.ceil(t.lives / 2))
       measured.damageXp += d.dealt * t.points
-      log(entries, `${t.name} запутывается в паутине и теряет ${d.dealt} жизней.${d.killed ? ` ${t.name} погибает.` : ''}`, d.killed ? 'death' : 'damage')
+      log(entries, `${t.name} запутывается в паутине и теряет ${livesWord(d.dealt)}.${d.killed ? ` ${t.name} погибает.` : ''}`, d.killed ? 'death' : 'damage')
       break
     }
     case 'fear':
@@ -685,7 +686,7 @@ function applyControl(kind: Extract<SpellEffect, { type: 'control' }>['kind'], t
       if (!t.choke) { t.defenseMod -= 4; t.attackMultiplier *= 0.5 }
       t.choke = Math.max(t.choke ?? 0, durationRounds(duration, hero.level))
       t.dotBy = { ...t.dotBy, choke: hero.uid }
-      log(entries, `${t.name} задыхается: защита −4, атаки вдвое, −1к3 жизней за раунд (${t.choke} раунд(ов)).`)
+      log(entries, `${t.name} задыхается: защита −4, атаки вдвое, −1к3 жизней за раунд (${roundsWord(t.choke)}).`)
       break
     }
     case 'charm': {
@@ -748,7 +749,7 @@ function buildSummon(effect: Extract<SpellEffect, { type: 'summon' }>, hero: Her
     case 'decoy': {
       const rounds = Math.max(1, Math.ceil(lvl / 2))
       const a = makeAlly(hero.uid, effect.name, heroDefense(hero, idx), 'none', 1, rounds, true)
-      log(entries, `Появляется ${effect.name}: враги могут атаковать его вместо героев (${rounds} раунд(ов)).`)
+      log(entries, `Появляется ${effect.name}: враги могут атаковать его вместо героев (${roundsWord(rounds)}).`)
       return a
     }
     case 'elemental': {

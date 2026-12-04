@@ -9,6 +9,7 @@ import { EXTRA_ATTACKS, fleeTarget } from './rules'
 import { rollSpellDamage } from './spells'
 import { addToInventory, entryName, removeFromInventory } from './inventory'
 import { collectLoot } from './loot'
+import { livesWord, xpWord, roundsWord } from './words'
 
 export interface EncounterSpec {
   monsterId: string
@@ -320,7 +321,7 @@ export function heroAttack(state: CombatState, hero: Hero, heroes: Hero[], weapo
       target.dotBy = { ...target.dotBy, poison: hero.uid }
       // клинок отравлен до первого попадания; у стопки стрел и дротиков отравлена каждая
       if (w?.entry && !w.needsAmmo && !w.thrown) w.entry.poisoned = false
-      parts.push(`яд +${p.total}, действует ${rounds} раунд(ов)`)
+      parts.push(`яд +${p.total}, действует ${roundsWord(rounds)}`)
     }
     const d = damageMonster(target, total)
     out.damage += d.dealt
@@ -328,12 +329,12 @@ export function heroAttack(state: CombatState, hero: Hero, heroes: Hero[], weapo
     const xp = awardXp(state, hero, d.dealt, target, idx)
     out.xp += xp.xp
     out.levelUps.push(...xp.levelUps)
-    out.log.push(entry(`${target.name} теряет ${d.dealt} жизней (${parts.join(', ')}).${d.killed ? ` ${target.name} повержен!` : ` Осталось ${Math.max(0, target.lives)}.`}`, d.killed ? 'death' : 'damage'))
+    out.log.push(entry(`${target.name} теряет ${livesWord(d.dealt)} (${parts.join(', ')}).${d.killed ? ` ${target.name} повержен!` : ` Осталось ${Math.max(0, target.lives)}.`}`, d.killed ? 'death' : 'damage'))
     if (w?.lifesteal && d.dealt > 0) {
       const healed = changeLives(hero, d.dealt)
-      if (healed > 0) out.log.push(entry(`${name} возвращает ${hero.name} ${healed} жизней.`, 'spell'))
+      if (healed > 0) out.log.push(entry(`${name} возвращает ${hero.name} ${livesWord(healed)}.`, 'spell'))
     }
-    if (xp.xp) out.log.push(entry(`${hero.name} получает ${xp.xp} очков опыта.`, 'xp'))
+    if (xp.xp) out.log.push(entry(`${hero.name} получает ${xpWord(xp.xp)}.`, 'xp'))
     if (d.killed) break
   }
   out.log.push(...markActed(state, hero, heroes, idx))
@@ -453,7 +454,7 @@ function dotXp(state: CombatState, heroes: Hero[], m: MonsterInstance, kind: key
   const owner = m.dotBy?.[kind] ? heroes.find((h) => h.uid === m.dotBy![kind]) : undefined
   if (!owner || dealt <= 0) return
   const r = awardXp(state, owner, dealt, m, idx)
-  if (r.xp) log.push(entry(`${owner.name} получает ${r.xp} очков опыта.`, 'xp'))
+  if (r.xp) log.push(entry(`${owner.name} получает ${xpWord(r.xp)}.`, 'xp'))
   state.levelUps = [...(state.levelUps ?? []), ...r.levelUps]
 }
 
@@ -484,7 +485,7 @@ export function alliesTurn(state: CombatState, idx?: DataIndex): LogEntry[] {
     else dmg = rollFormula(formula).total
     dmg = Math.floor(dmg * a.attackMultiplier)
     const d = damageMonster(t, dmg)
-    log.push(entry(`${a.name} атакует ${t.name}: к18 = ${r} ≥ ${need} — ${t.name} теряет ${d.dealt} жизней.${d.killed ? ` ${t.name} повержен!` : ''}`, d.killed ? 'death' : 'damage'))
+    log.push(entry(`${a.name} атакует ${t.name}: к18 = ${r} ≥ ${need} — ${t.name} теряет ${livesWord(d.dealt)}.${d.killed ? ` ${t.name} повержен!` : ''}`, d.killed ? 'death' : 'damage'))
   }
   return log
 }
@@ -537,14 +538,14 @@ export function monstersTurn(state: CombatState, heroes: Hero[], idx: DataIndex)
     if (m.poison && m.poison > 0) {
       const r = damageMonster(m, rollFormula('1к6').total)
       m.poison -= 1
-      log.push(entry(`${m.name} страдает от яда: −${r.dealt} жизней.${r.killed ? ` ${m.name} погибает.` : ''}`, r.killed ? 'death' : 'damage'))
+      log.push(entry(`${m.name} страдает от яда: −${livesWord(r.dealt)}.${r.killed ? ` ${m.name} погибает.` : ''}`, r.killed ? 'death' : 'damage'))
       dotXp(state, heroes, m, 'poison', r.dealt, idx, log)
       if (r.killed) continue
     }
     if (m.quake && m.quake > 0) {
       const r = damageMonster(m, rollFormula('1к18').total)
       m.quake -= 1
-      log.push(entry(`Землетрясение: ${m.name} теряет ${r.dealt} жизней.${r.killed ? ` ${m.name} погибает.` : m.quake === 0 ? ' Земля успокаивается.' : ''}`, r.killed ? 'death' : 'damage'))
+      log.push(entry(`Землетрясение: ${m.name} теряет ${livesWord(r.dealt)}.${r.killed ? ` ${m.name} погибает.` : m.quake === 0 ? ' Земля успокаивается.' : ''}`, r.killed ? 'death' : 'damage'))
       dotXp(state, heroes, m, 'quake', r.dealt, idx, log)
       if (r.killed) continue
     }
@@ -552,13 +553,13 @@ export function monstersTurn(state: CombatState, heroes: Hero[], idx: DataIndex)
       const r = damageMonster(m, rollFormula('1к3').total)
       m.choke -= 1
       if (m.choke === 0) { m.defenseMod += 4; m.attackMultiplier *= 2 }
-      log.push(entry(`${m.name} задыхается: −${r.dealt} жизней.${r.killed ? ` ${m.name} погибает.` : m.choke === 0 ? ' Воздух возвращается.' : ''}`, r.killed ? 'death' : 'damage'))
+      log.push(entry(`${m.name} задыхается: −${livesWord(r.dealt)}.${r.killed ? ` ${m.name} погибает.` : m.choke === 0 ? ' Воздух возвращается.' : ''}`, r.killed ? 'death' : 'damage'))
       dotXp(state, heroes, m, 'choke', r.dealt, idx, log)
       if (r.killed) continue
     }
     if (m.petrified) {
       const r = damageMonster(m, rollFormula('1к6').total)
-      log.push(entry(`${m.name} окаменел и теряет ${r.dealt} жизней.${r.killed ? ' Рассыпается в прах.' : ''}`, r.killed ? 'death' : 'damage'))
+      log.push(entry(`${m.name} окаменел и теряет ${livesWord(r.dealt)}.${r.killed ? ' Рассыпается в прах.' : ''}`, r.killed ? 'death' : 'damage'))
       dotXp(state, heroes, m, 'petrify', r.dealt, idx, log)
       continue
     }
@@ -566,10 +567,10 @@ export function monstersTurn(state: CombatState, heroes: Hero[], idx: DataIndex)
       m.disabled -= 1
       if (m.disabledKind === 'paralysis') {
         const r = damageMonster(m, rollFormula('1к3').total)
-        log.push(entry(`${m.name} парализован: −${r.dealt} жизней${m.disabled ? `, ещё ${m.disabled} раунд(ов)` : ''}.${r.killed ? ` ${m.name} погибает.` : ''}`, r.killed ? 'death' : 'damage'))
+        log.push(entry(`${m.name} парализован: −${livesWord(r.dealt)}${m.disabled ? `, ещё ${roundsWord(m.disabled)}` : ''}.${r.killed ? ` ${m.name} погибает.` : ''}`, r.killed ? 'death' : 'damage'))
         dotXp(state, heroes, m, 'paralysis', r.dealt, idx, log)
       } else {
-        log.push(entry(`${m.name} ${m.disabledKind === 'sleep' ? 'спит' : m.disabledKind === 'freeze' ? 'вмёрз в лёд' : m.disabledKind === 'charm' ? 'заворожён' : 'не может действовать'}${m.disabled ? ` (ещё ${m.disabled} раунд(ов))` : ' — приходит в себя'}.`))
+        log.push(entry(`${m.name} ${m.disabledKind === 'sleep' ? 'спит' : m.disabledKind === 'freeze' ? 'вмёрз в лёд' : m.disabledKind === 'charm' ? 'заворожён' : 'не может действовать'}${m.disabled ? ` (ещё ${roundsWord(m.disabled)})` : ' — приходит в себя'}.`))
       }
       continue
     }
@@ -734,7 +735,7 @@ function monsterSelfCast(state: CombatState, m: MonsterInstance, spell: Spell, l
     const amount = Math.min(Math.max(0, (m.mana ?? 0) + 1), target.maxLives - target.lives)
     m.mana = (m.mana ?? 0) + 1 - amount // стоимость 1 уже списана при выборе
     target.lives += amount
-    log.push(entry(`${target.name} восстанавливает ${amount} жизней (${target.lives}/${target.maxLives}).`, 'spell'))
+    log.push(entry(`${target.name} восстанавливает ${livesWord(amount)} (${target.lives}/${target.maxLives}).`, 'spell'))
   } else if (e.type === 'summon') {
     log.push(summonMonsterElemental(state, m))
   } else if (e.type === 'buff') {
@@ -750,12 +751,12 @@ function monsterSelfCast(state: CombatState, m: MonsterInstance, spell: Spell, l
     else if (e.kind === 'crystal') {
       // «Хрустальный щит» у монстра: герои до 2 уровня натыкаются на незримую стену (1 раунд за уровень)
       m.wards = [...(m.wards ?? []), { kind: 'crystal', level: spell.level, rounds: Math.max(1, m.level), source: spell.name }]
-      log.push(entry(`${m.name} окружает себя незримым барьером: героям до 2 уровня его не достать (${Math.max(1, m.level)} раунд(ов)).`, 'spell'))
+      log.push(entry(`${m.name} окружает себя незримым барьером: героям до 2 уровня его не достать (${roundsWord(Math.max(1, m.level))}).`, 'spell'))
     }
     else if (e.kind === 'antimagic') {
       const rounds = Math.max(1, Math.ceil(m.level / 2))
       m.wards = [...(m.wards ?? []), { kind: 'antimagic', level: spell.level, rounds, source: spell.name }]
-      log.push(entry(`${m.name} окружает себя огненным щитом: заклинания героев не действуют на него ${rounds} раунд(ов).`, 'spell'))
+      log.push(entry(`${m.name} окружает себя огненным щитом: заклинания героев не действуют на него ${roundsWord(rounds)}.`, 'spell'))
     } else {
       m.wards = [...(m.wards ?? []), { kind: 'reflect', level: m.level, rounds: -1, source: spell.name }]
       log.push(entry(`${m.name} готов отразить заклинание до ${m.level} уровня.`, 'spell'))
@@ -792,9 +793,9 @@ export function monsterCast(state: CombatState, m: MonsterInstance, heroes: Hero
       if (effect.type === 'damage') {
         const dmg = rollSpellDamage(effect, m.level, m.lives)
         const d = damageMonster(m, dmg.total)
-        log.push(entry(`${m.name} теряет ${d.dealt} жизней (${dmg.detail}).${d.killed ? ` ${m.name} повержен!` : ''}`, d.killed ? 'death' : 'damage'))
+        log.push(entry(`${m.name} теряет ${livesWord(d.dealt)} (${dmg.detail}).${d.killed ? ` ${m.name} повержен!` : ''}`, d.killed ? 'death' : 'damage'))
         const xp = awardXp(state, target, d.dealt, m, idx)
-        if (xp.xp) log.push(entry(`${target.name} получает ${xp.xp} очков опыта.`, 'xp'))
+        if (xp.xp) log.push(entry(`${target.name} получает ${xpWord(xp.xp)}.`, 'xp'))
         state.levelUps = [...(state.levelUps ?? []), ...xp.levelUps]
       } else if (effect.type === 'control') {
         // отражённое заклинание действует на монстра так же, как на героя: с пределом уровня и своей длительностью
@@ -846,7 +847,7 @@ export function monsterCast(state: CombatState, m: MonsterInstance, heroes: Hero
     if (effect.type === 'damage') {
       const dmg = rollSpellDamage(effect, m.level, target.lives)
       const lost = -changeLives(target, -dmg.total)
-      log.push(entry(`${target.name} теряет ${lost} жизней (${dmg.detail}). У ${target.name} ${target.lives}/${target.maxLives}.`, 'damage'))
+      log.push(entry(`${target.name} теряет ${livesWord(lost)} (${dmg.detail}). У ${target.name} ${target.lives}/${target.maxLives}.`, 'damage'))
       if (target.status.dead) log.push(entry(`${target.name} погибает.`, 'death'))
       else if (target.status.unconscious) log.push(entry(`${target.name} теряет сознание.`, 'death'))
     } else if (effect.type === 'control') {
@@ -868,7 +869,7 @@ export function monsterCast(state: CombatState, m: MonsterInstance, heroes: Hero
         const held = target.buffs.filter((b) => b.source === spell.name)
         if (held.length) for (const b of held) b.rounds = Math.max(b.rounds, rounds)
         else target.buffs.push({ source: spell.name, stat: 'defense', amount: -4, rounds }, { source: spell.name, stat: 'attacks', amount: 0.5, multiplier: true, rounds })
-        log.push(entry(`${target.name} задыхается: защита −4, атаки вдвое, −1к3 жизней за раунд (${rounds} раунд(ов)).`, 'damage'))
+        log.push(entry(`${target.name} задыхается: защита −4, атаки вдвое, −1к3 жизней за раунд (${roundsWord(rounds)}).`, 'damage'))
       } else if (kind === 'charm') {
         // ХАУСРУЛ: очарованный герой не действует; каждый раунд к6 = 1 — приходит в себя (вероятность 1/6 из описания),
         // чары спадают от удара, отнявшего жизни, если заклинатель погиб или бежал, и после боя
@@ -908,7 +909,7 @@ export function monsterAttackAlly(m: MonsterInstance, a: AllyInstance): LogEntry
   const dmg = Math.max(0, Math.floor((at.damage + m.attackMod) * m.attackMultiplier))
   a.lives -= dmg
   if (a.lives <= 0) a.dead = true
-  return [entry(`${m.name} атакует ${a.name}: к18 = ${r} ≥ ${a.defense} — ${dmg} жизней.${a.dead ? ` ${a.name} уничтожен.` : ` Осталось ${a.lives}.`}`, a.dead ? 'death' : 'damage')]
+  return [entry(`${m.name} атакует ${a.name}: к18 = ${r} ≥ ${a.defense} — ${livesWord(dmg)}.${a.dead ? ` ${a.name} уничтожен.` : ` Осталось ${a.lives}.`}`, a.dead ? 'death' : 'damage')]
 }
 
 /** Бросок героя к18: под «Несчастьем» монстра — дважды, берётся меньшее */
@@ -1005,7 +1006,7 @@ export function monsterAttack(m: MonsterInstance, target: Hero, idx: DataIndex):
   if (m.cursed) { const b = rollAttackTable(m.attacks); if (b.damage < a.damage) a = b }
   const dmg = Math.max(0, Math.floor((a.damage + m.attackMod) * m.attackMultiplier))
   const delta = changeLives(target, -dmg)
-  log.push(entry(`${m.name} атакует ${target.name}: к18 = ${r} ≥ ${def} — попадание, к6 = ${a.roll} → ${-delta} жизней. У ${target.name} ${target.lives}/${target.maxLives}.`, 'damage'))
+  log.push(entry(`${m.name} атакует ${target.name}: к18 = ${r} ≥ ${def} — попадание, к6 = ${a.roll} → ${livesWord(-delta)}. У ${target.name} ${target.lives}/${target.maxLives}.`, 'damage'))
   if (target.status.charmed && delta < 0 && isConscious(target)) {
     delete target.status.charmed
     log.push(entry(`Боль приводит ${target.name} в чувство — чары спадают.`))
@@ -1022,14 +1023,14 @@ export function applyExtraAttack(target: Hero, kind: keyof typeof EXTRA_ATTACKS,
       if (sleep) {
         target.status.freeze = rounds
         markFresh(target, 'freeze')
-        log.push(entry(`${target.name} засыпает на ${rounds} раунд(ов).`, 'damage'))
+        log.push(entry(`${target.name} засыпает на ${roundsWord(rounds)}.`, 'damage'))
         break
       }
       const d = rollFormula('1к18')
       const lost = -limitedLoss(target, d.total)
       target.status.freeze = rounds
       markFresh(target, 'freeze')
-      log.push(entry(`${target.name} превращается в глыбу льда: −${lost} жизней, обездвижен на ${rounds} раунд(ов).`, 'damage'))
+      log.push(entry(`${target.name} превращается в глыбу льда: −${livesWord(lost)}, обездвижен на ${roundsWord(rounds)}.`, 'damage'))
       break
     }
     case 'petrify':
@@ -1040,14 +1041,14 @@ export function applyExtraAttack(target: Hero, kind: keyof typeof EXTRA_ATTACKS,
       const rounds = k6()
       target.status.paralysis = rounds
       markFresh(target, 'paralysis')
-      log.push(entry(`${target.name} парализован на ${rounds} раунд(ов), теряет 1к3 жизней за раунд.`, 'damage'))
+      log.push(entry(`${target.name} парализован на ${roundsWord(rounds)}, теряет 1к3 жизней за раунд.`, 'damage'))
       break
     }
     case 'poison': {
       const d = rollFormula('1к6')
       const lost = -limitedLoss(target, d.total)
       target.status.poison = -1
-      log.push(entry(`${target.name} отравлен: −${lost} жизней и по 1 жизни за раунд до противоядия.`, 'damage'))
+      log.push(entry(`${target.name} отравлен: −${livesWord(lost)} и по 1 жизни за раунд до противоядия.`, 'damage'))
       break
     }
   }
@@ -1078,7 +1079,7 @@ export function tickHeroStatus(h: Hero): LogEntry[] {
     const d = rollFormula('1к3')
     const lost = -limitedLoss(h, d.total)
     h.status.paralysis -= 1
-    log.push(entry(`${h.name} парализован: −${lost} жизней${h.status.paralysis ? `, ещё ${h.status.paralysis} раунд(ов)` : ', паралич проходит'}.`, 'damage'))
+    log.push(entry(`${h.name} парализован: −${livesWord(lost)}${h.status.paralysis ? `, ещё ${roundsWord(h.status.paralysis)}` : ', паралич проходит'}.`, 'damage'))
   }
   if (h.status.freeze && h.status.freeze > 0 && !consumeFresh(h, 'freeze')) {
     h.status.freeze -= 1
@@ -1087,13 +1088,13 @@ export function tickHeroStatus(h: Hero): LogEntry[] {
   if (h.status.petrified) {
     const d = rollFormula('1к6')
     const lost = -limitedLoss(h, d.total)
-    log.push(entry(`${h.name} окаменел: −${lost} жизней.`, 'damage'))
+    log.push(entry(`${h.name} окаменел: −${livesWord(lost)}.`, 'damage'))
   }
   if (h.status.choke && h.status.choke > 0) {
     const d = rollFormula('1к3')
     const lost = -limitedLoss(h, d.total)
     h.status.choke -= 1
-    log.push(entry(`${h.name} задыхается: −${lost} жизней${h.status.choke ? `, ещё ${h.status.choke} раунд(ов)` : ', дыхание возвращается'}.`, 'damage'))
+    log.push(entry(`${h.name} задыхается: −${livesWord(lost)}${h.status.choke ? `, ещё ${roundsWord(h.status.choke)}` : ', дыхание возвращается'}.`, 'damage'))
     if (!h.status.choke) delete h.status.choke
   }
   if (h.status.poison === -1 && h.lives > 0) {

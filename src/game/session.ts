@@ -19,6 +19,7 @@ import { plural } from '@/ui/format'
 import { allNodes, effectLabel, findNode, gameHasOutcomes, gameLimit, gamesPlayed, paragraphTree } from './tree'
 import { headingAfter, whyBlocked } from '@/engine/plans'
 import { DEAD_AT, REST_COST_PER_DAY, REST_LIVES_PER_DAY, REST_MANA_PER_DAY, XP_ARTIFACT_FOUND, XP_TRAP_FOUND } from '@/engine/rules'
+import { livesWord, xpWord, coinsWord } from '@/engine/words'
 
 export const LOG_CAP = 500
 /** Больше всего противников в одном бою (и одного вида) */
@@ -262,7 +263,7 @@ export class GameSession {
     if (e.kind === 'artifact') throw new GameError('Артефакты не продаются')
     const name = inv.entryName(e, idx)
     const gain = inv.sell(h, entryUid, idx, this.qty(qty, e.qty))
-    this.log(`${h.name} продаёт ${name} за ${gain} монет.`)
+    this.log(`${h.name} продаёт ${name} за ${coinsWord(gain)}.`)
   }
   equipItem(heroUid: string, entryUid: string, slot?: EquipSlot): void {
     inv.equip(this.hero(heroUid), entryUid, idx, slot)
@@ -366,13 +367,13 @@ export class GameSession {
     delta = this.int(delta)
     if (delta < 0 && h.money + delta < 0) throw new GameError(`У ${h.name} не хватает монет`)
     h.money = Math.max(0, h.money + delta)
-    this.log(`${h.name}: ${delta >= 0 ? '+' : ''}${delta} монет (всего ${h.money}).`)
+    this.log(`${h.name}: ${delta >= 0 ? '+' : ''}${coinsWord(delta)} (всего ${h.money}).`)
   }
   giveXp(heroUid: string, amount: number): void {
     const h = this.hero(heroUid)
     amount = Math.max(0, this.int(amount))
     this.announceLevelUps(gainXp(h, amount, idx))
-    this.log(`${h.name} получает ${amount} очков опыта.`, 'xp')
+    this.log(`${h.name} получает ${xpWord(amount)}.`, 'xp')
   }
 
   // ---------- трактир ----------
@@ -571,7 +572,7 @@ export class GameSession {
     this.state.artifactsFound.push(n)
     const a = idx.artifact(n)
     inv.addToInventory(h, 'artifact', String(n))
-    this.log(`Артефакт! к18 = ${n}: ${a.name}. ${h.name} берёт его. Все получают ${XP_ARTIFACT_FOUND} очков опыта.`, 'xp')
+    this.log(`Артефакт! к18 = ${n}: ${a.name}. ${h.name} берёт его. Все получают ${xpWord(XP_ARTIFACT_FOUND)}.`, 'xp')
     for (const x of this.heroes) if (isConscious(x)) this.announceLevelUps(gainXp(x, XP_ARTIFACT_FOUND, idx))
     return n
   }
@@ -615,7 +616,7 @@ export class GameSession {
     } else {
       const dmg = rollFormula('1к18').total
       const lost = -changeLives(h, -dmg)
-      this.log(`Чёрный маг бросает огненный шар: ${h.name} не успевает увернуться (к18 = ${save}${luck ? ` + ${luck}` : ''} < 11) и теряет ${lost} жизней.`, 'damage')
+      this.log(`Чёрный маг бросает огненный шар: ${h.name} не успевает увернуться (к18 = ${save}${luck ? ` + ${luck}` : ''} < 11) и теряет ${livesWord(lost)}.`, 'damage')
       if (h.status.dead) this.log(`${h.name} погибает.`, 'death')
       else if (h.status.unconscious) this.log(`${h.name} теряет сознание.`, 'death')
     }

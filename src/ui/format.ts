@@ -31,12 +31,7 @@ export function pct(cur: number, max: number): string {
   return `${Math.max(0, Math.min(100, Math.round((cur / max) * 100)))}%`
 }
 
-export function plural(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10, m100 = n % 100
-  if (m10 === 1 && m100 !== 11) return one
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few
-  return many
-}
+export { plural } from '@/engine/words'
 
 /** Класс в родительном падеже: «не для мага» */
 export const CLASS_GENITIVE: Record<string, string> = { warrior: 'воина', barbarian: 'варвара', thief: 'вора', mage: 'мага', priest: 'жреца' }

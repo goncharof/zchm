@@ -7,6 +7,7 @@ import { BOW_GROUPS, artifactSlot, canUseWeapon, changeLives, consumePrayer, ent
 import { k18, rollFormula } from './dice'
 import { BOTTLES, DEAD_AT } from './rules'
 import { TROPHIES } from './loot'
+import { livesWord } from './words'
 
 const STACKABLE: InventoryKind[] = ['item', 'bottle', 'trophy']
 
@@ -252,7 +253,7 @@ export function drinkBottle(hero: Hero, entryUid: string, idx: DataIndex): Bottl
   const sign = f.startsWith('-') ? -1 : 1
   const res = rollFormula(f.replace(/^[+-]/, ''))
   const delta = changeLives(hero, sign * res.total)
-  return { n, text: `${sign < 0 ? 'Отрава' : 'Целебный напиток'}: ${f} → ${delta >= 0 ? '+' : ''}${delta} жизней.`, delta, died: hero.status.dead === true }
+  return { n, text: `${sign < 0 ? 'Отрава' : 'Целебный напиток'}: ${f} → ${delta >= 0 ? '+' : ''}${livesWord(delta)}.`, delta, died: hero.status.dead === true }
 }
 
 /** Переписать свиток в книгу: уровень кастера должен быть выше уровня заклинания (стр. 21) */
