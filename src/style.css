@@ -630,14 +630,15 @@ button.plan-exit:active:not(:disabled) { transform: translate(-50%, -50%) scale(
 
 /* экран локации: на компьютере две колонки; на телефоне — текст параграфа, выходы, план (ведущему по номерам —
    номера, текст, план) */
-.loc-layout { display: grid; gap: 0 1rem; grid-template-columns: 1fr 1fr; grid-template-areas: 'nums text' 'plan text'; align-items: start; }
+/* первая строка — по высоте выходов: высокая правая колонка (чат с ведущим) не раздвигает выходы и план */
+.loc-layout { display: grid; gap: 0 1rem; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; grid-template-areas: 'nums text' 'plan text'; align-items: start; }
 .loc-nums { grid-area: nums; } .loc-plan { grid-area: plan; } .loc-text { grid-area: text; scroll-margin-top: calc(var(--topbar-h) + 60px); }
 @media (max-width: 900px) {
-  .loc-layout { grid-template-columns: 1fr; grid-template-areas: 'nums' 'text' 'plan'; }
+  .loc-layout { grid-template-columns: 1fr; grid-template-rows: none; grid-template-areas: 'nums' 'text' 'plan'; }
   .loc-layout.chat-first { grid-template-areas: 'text' 'nums' 'plan'; }
 }
 /* встреча в пути: одна колонка по центру — ни номеров, ни плана у неё нет */
-.loc-layout.road { grid-template-columns: minmax(0, 46rem); grid-template-areas: 'text' 'plan'; justify-content: center; }
+.loc-layout.road { grid-template-columns: minmax(0, 46rem); grid-template-rows: none; grid-template-areas: 'text' 'plan'; justify-content: center; }
 
 /* ---------- карта мира ---------- */
 /* окно карты: сама карта шире окна в zoom.s раз (MapView) и стоит в нём прокруткой — с мышью она неподвижна,
