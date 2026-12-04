@@ -8,7 +8,7 @@ import { classGearRule, lastReceipt, ownedOf, shopFit, type ShopFit } from '@/en
 import { SERVICES } from '@/engine/world'
 import { REST_COST_PER_DAY } from '@/engine/rules'
 import { useGameStore } from '@/stores/game'
-import { CLASS_GENITIVE, HAND_NAMES, attacksStr, classArt } from '@/ui/format'
+import { CLASS_GENITIVE, HAND_NAMES, attacksStr, classArt, pct } from '@/ui/format'
 import HeroSheet from '@/components/HeroSheet.vue'
 import HintTip from '@/components/HintTip.vue'
 
@@ -86,6 +86,8 @@ const groups = computed(() => {
   return [{ title: '', rows: rows.filter((r) => r.fit.ok) }, { title: `Не для ${whose} — купить можно, чтобы передать другому`, rows: unfit }].filter((x) => x.rows.length)
 })
 const count = (n: number) => (n > 1 ? ` ×${n}` : '')
+/** сколько монет покупателю не хватает на товар (0 — хватает) */
+const short = (price: number) => Math.max(0, price - (buyer.value?.money ?? 0))
 
 /** Строки, где покупка идёт ('wait') или только что прошла (число — сколько купили): кнопка секунду показывает
  *  «Куплено» и второе нажатие не принимает — двойной щелчок не покупает вторую кольчугу */
@@ -153,17 +155,20 @@ watch(() => mine.value.map((h) => `${h.uid}=${h.money}`), (now, was) => {
                 <span v-if="r.have.worn" class="badge ok">{{ r.kind === 'weapon' ? 'в руке' : 'надето' }}{{ count(r.have.worn) }}</span>
                 <span v-if="r.have.bag" class="badge have">в мешке{{ count(r.have.bag) }}</span>
                 <span v-if="r.fit.warn" class="badge warn">{{ r.fit.warn }}</span>
-                <div class="shop-meta"><template v-if="r.kind === 'item'"><b>{{ r.price }} м</b> · {{ r.meta }}</template><template v-else>{{ r.meta }}{{ r.meta ? ' · ' : '' }}<b>{{ r.price }} м</b></template></div>
+                <div v-if="r.meta" class="shop-meta">{{ r.meta }}</div>
               </td>
               <td v-for="(c, i) in r.cols" :key="i" class="wide-only" :class="shelf.colClass[i]">{{ c }}</td>
               <td class="wide-only price">{{ r.price }} м</td>
               <td>
+                <div class="shop-price">{{ r.price }} м</div>
                 <div class="shop-actions" :class="{ stack: r.stack }">
-                  <button class="small buy" :class="{ bought: bought[r.key] === 1 }" :disabled="!bought[r.key] && (!buyer || buyer.money < r.price)" @click="buy(r)">
+                  <!-- не хватает монет — кнопка говорит, сколько: неактивная «Купить» ничего не объясняла -->
+                  <button class="small buy" :class="{ bought: bought[r.key] === 1, short: !bought[r.key] && short(r.price) }" :disabled="!bought[r.key] && (!buyer || buyer.money < r.price)" @click="buy(r)">
                     <template v-if="bought[r.key] === 1"><Check :size="14" aria-hidden="true" /><span class="lbl">Куплено</span></template>
+                    <template v-else-if="!bought[r.key] && short(r.price)"><span>Не хватает</span><span>{{ short(r.price) }} м</span></template>
                     <template v-else>{{ !r.stack && r.have.worn + r.have.bag ? 'Купить ещё' : 'Купить' }}</template>
                   </button>
-                  <button v-if="r.stack" class="small" :class="{ bought: bought[r.key] === 10 }" :disabled="!bought[r.key] && (!buyer || buyer.money < r.price * 10)" @click="buy(r, 10)"><Check v-if="bought[r.key] === 10" :size="14" aria-hidden="true" />×10</button>
+                  <button v-if="r.stack" class="small" :class="{ bought: bought[r.key] === 10 }" :disabled="!bought[r.key] && (!buyer || buyer.money < r.price * 10)" :title="short(r.price * 10) ? `Не хватает ${short(r.price * 10)} м` : ''" @click="buy(r, 10)"><Check v-if="bought[r.key] === 10" :size="14" aria-hidden="true" />×10</button>
                   <button v-if="r.refund" class="small ghost refund" title="Вернуть последнюю покупку: лавочник отдаст полную цену" @click="refund(r)"><Undo2 :size="14" aria-hidden="true" />Вернуть</button>
                 </div>
               </td>
@@ -178,6 +183,17 @@ watch(() => mine.value.map((h) => `${h.uid}=${h.money}`), (now, was) => {
       <template v-else>
         <p>Сутки отдыха: {{ REST_COST_PER_DAY }} монеты с каждого, +5 жизней и +5 маны (не выше максимума).</p>
         <div class="row"><label>Суток</label><input type="number" min="1" max="30" v-model.number="restDays" /><button class="primary" @click="store.restAll(restDays)">Отдохнуть</button></div>
+        <div style="margin-top:.7rem">
+          <div v-for="h in store.heroes" :key="h.uid" class="hero-row" :class="{ 'hero-down': h.status.dead }">
+            <img :src="classArt(h.classId)" alt="" class="portrait small-portrait" />
+            <div class="hero-row-name">{{ h.name }}<span>{{ idx.cls(h.classId).name }} {{ h.level }} ур.</span></div>
+            <div class="hero-row-side">{{ h.money }} м</div>
+            <div class="vitals">
+              <div class="vital" title="Жизни"><span><i class="ic-life">♥</i> {{ h.lives }}/{{ h.maxLives }}</span><div class="bar" :class="{ danger: h.lives * 3 <= h.maxLives }"><i :style="{ width: pct(Math.max(0, h.lives), h.maxLives) }" /></div></div>
+              <div v-if="h.maxMana" class="vital" title="Мана"><span><i class="ic-mana">✦</i> {{ h.mana }}/{{ h.maxMana }}</span><div class="bar mana"><i :style="{ width: pct(h.mana, h.maxMana) }" /></div></div>
+            </div>
+          </div>
+        </div>
       </template>
     </div>
   </div>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { Maximize2, Minimize2 } from 'lucide-vue-next'
 import { idx } from '@/data'
 import { knownNodes, shortestRoute, travelSpeed } from '@/engine/world'
 import { useGameStore } from '@/stores/game'
@@ -70,16 +71,74 @@ const routeSegments = computed(() => {
   }
   return out
 })
-// телефон: карта шире экрана — прокрутить к текущему узлу
+/**
+ * Карта приближена к разведанной части: пока партия знает один город и дорогу от него, вся карта — это рамка тумана
+ * с пятном в углу. Окно карты показывает разведанное с полями и отъезжает по мере пути, пока не покажется вся карта;
+ * кнопка в углу показывает её целиком. На тач-экране карта не мельче MIN_TOUCH_PX в ширину (иначе в крест дороги не
+ * попасть пальцем) и двигается пальцем в обе стороны; с мышью разведанное всегда помещается в окно.
+ * s — во сколько раз карта шире окна, L и T — левый верхний угол окна в долях карты.
+ */
+const MIN_TOUCH_PX = 960
+/** крупнее карта расплывается (картинка 2400 px) и теряет очертания */
+const MAX_ZOOM = 2.4
 const scroller = ref<HTMLElement | null>(null)
-function centerOnParty() {
-  const el = scroller.value
-  const node = current.value
-  if (!el || !node || el.scrollWidth <= el.clientWidth) return
-  el.scrollLeft = Math.max(0, node.x * el.scrollWidth - el.clientWidth / 2)
+const box = ref({ w: 0, h: 0 })
+const coarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+const mapFull = ref(false)
+/** рамка разведанного в долях карты: просветы вокруг городов (ядро пятна, без размытого края) и известные кресты */
+const explored = computed(() => {
+  const w = store.world, k = knowledge.value
+  if (!w || !k || !fog.value) return null
+  const b = { x0: 1, y0: 1, x1: 0, y1: 0 }
+  const grow = (x: number, y: number, rx: number, ry: number) => { b.x0 = Math.min(b.x0, x - rx); b.y0 = Math.min(b.y0, y - ry); b.x1 = Math.max(b.x1, x + rx); b.y1 = Math.max(b.y1, y + ry) }
+  const aspect = w.width / w.height
+  for (const sp of clearings.value.spots) grow(sp.x / 100, sp.y / 100, (sp.rx * 0.7) / 100, (sp.ry * 0.7) / 100)
+  for (const n of w.nodes) if (k.known.has(n.id)) grow(n.x, n.y, 0.03, 0.03 * aspect)
+  return b.x1 > b.x0 ? { x0: Math.max(0, b.x0), y0: Math.max(0, b.y0), x1: Math.min(1, b.x1), y1: Math.min(1, b.y1) } : null
+})
+const zoom = computed(() => {
+  const w = store.world
+  const { w: bw, h: bh } = box.value
+  if (!w || !bw || !bh) return { s: 1, L: 0, T: 0, fits: true }
+  const aspect = w.width / w.height
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+  const sMin = coarse ? Math.max(1, MIN_TOUCH_PX / bw) : 1
+  /** высота окна в долях высоты карты при масштабе 1 */
+  const winH = (bh / bw) * aspect
+  const b = mapFull.value ? null : explored.value
+  let s = sMin
+  if (b) s = clamp(Math.min(1 / (b.x1 - b.x0), winH / (b.y1 - b.y0)), sMin, Math.max(sMin, MAX_ZOOM))
+  const visW = Math.min(1, 1 / s), visH = Math.min(1, winH / s)
+  const fits = !!b && b.x1 - b.x0 <= visW + 1e-6 && b.y1 - b.y0 <= visH + 1e-6
+  // разведанное помещается — оно по центру окна; нет (тач-экран, вся карта) — по центру партия
+  const cx = fits ? (b!.x0 + b!.x1) / 2 : current.value?.x ?? 0.5
+  const cy = fits ? (b!.y0 + b!.y1) / 2 : current.value?.y ?? 0.5
+  return { s, L: clamp(cx - visW / 2, 0, 1 - visW), T: clamp(cy - visH / 2, 0, 1 - visH), fits }
+})
+/** есть ли что приближать: карта разведана почти вся — окно и так показывает её целиком */
+const zoomable = computed(() => {
+  if (!fog.value || !explored.value) return false
+  if (mapFull.value) return true
+  const sMin = coarse && box.value.w ? Math.max(1, MIN_TOUCH_PX / box.value.w) : 1
+  return zoom.value.s > sMin * 1.04
+})
+/** окно встаёт на своё место прокруткой: с мышью карта не двигается (overflow: hidden), пальцем её можно листать */
+function place() {
+  const el = scroller.value, w = store.world
+  if (!el || !w || !box.value.w) return
+  const mapW = zoom.value.s * box.value.w
+  el.scrollLeft = zoom.value.L * mapW
+  el.scrollTop = zoom.value.T * (mapW * w.height) / w.width
 }
-onMounted(() => void nextTick(centerOnParty))
-watch(() => [store.world, current.value?.id], () => void nextTick(centerOnParty))
+let observer: ResizeObserver | null = null
+function measure() { const el = scroller.value; if (el) box.value = { w: el.clientWidth, h: el.clientHeight } }
+onMounted(() => {
+  measure()
+  if (scroller.value && typeof ResizeObserver !== 'undefined') { observer = new ResizeObserver(measure); observer.observe(scroller.value) }
+  void nextTick(place)
+})
+onBeforeUnmount(() => observer?.disconnect())
+watch(() => [zoom.value.s, zoom.value.L, zoom.value.T, store.world, current.value?.id], () => void nextTick(place))
 function isVisited(locationId?: string) {
   return !!locationId && (store.game?.visited[locationId]?.length ?? 0) > 0
 }
@@ -102,8 +161,9 @@ function enter(locationId: string) {
   <div v-else class="cols c21">
     <div>
       <div v-if="!store.world" class="card">Карта мира не загружена (нет src/data/world.json).</div>
-      <div v-else ref="scroller" class="map-scroll">
-      <div class="map-wrap">
+      <div v-else class="map-frame">
+      <div ref="scroller" class="map-scroll" :style="{ '--map-aspect': `${store.world.width} / ${store.world.height}` }">
+      <div class="map-wrap" :style="{ width: `${(zoom.s * 100).toFixed(2)}%` }">
         <img :src="mapSrc" alt="Карта мира" />
         <svg v-if="fog && knowledge" class="map-svg map-fog" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <defs>
@@ -126,7 +186,9 @@ function enter(locationId: string) {
         </button>
       </div>
       </div>
-      <p class="small muted map-hint">Карту можно листать вбок. Нажмите город или крест на дороге, чтобы проложить путь.</p>
+      <button v-if="zoomable" class="small icon plan-zoom" :title="mapFull ? 'Приблизить к разведанному' : 'Показать всю карту'" :aria-label="mapFull ? 'Приблизить к разведанному' : 'Показать всю карту'" :aria-pressed="mapFull" @click="mapFull = !mapFull"><component :is="mapFull ? Minimize2 : Maximize2" :size="15" aria-hidden="true" /></button>
+      </div>
+      <p class="small muted map-hint">Карту можно двигать пальцем. Нажмите город или крест на дороге, чтобы проложить путь.</p>
     </div>
     <div>
       <div class="card">

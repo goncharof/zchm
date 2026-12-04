@@ -251,7 +251,7 @@ main.page { max-width: 1200px; margin: 0 auto; padding: 1.1rem 16px 5rem; }
 /* характеристики героя — ниши в камне */
 /* в одну строку; на телефоне — по три */
 .stat-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .4rem; }
-@media (max-width: 640px) { .stat-grid { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .stat-grid { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); } }
 .stat-grid > div { display: flex; flex-direction: column; align-items: center; gap: .05rem; padding: .4rem .3rem .35rem; border-radius: var(--radius-sm); background: linear-gradient(180deg, #050807, #0b100e); border: 1px solid var(--line); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .65); min-width: 0; }
 .stat-grid span { font-size: .66rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .stat-grid b { font-family: var(--font-title); font-size: 1.4rem; font-weight: 400; color: var(--brass); font-variant-numeric: tabular-nums; line-height: 1.15; text-shadow: 0 1px 0 rgba(0, 0, 0, .7); }
@@ -280,12 +280,19 @@ td.inv-actions { text-align: right; white-space: nowrap; }
 /* название забирает всю ширину — кнопки прижаты к правому краю */
 table.list tr.inv-row td:first-child { width: 100%; }
 .inv-detail { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* надетое: куда надето — подписью над названием вещи */
+.slot-name { font-size: .68rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
+td.inv-actions button + button { margin-left: .3rem; }
+/* характеристики, которые пока равны нулю, — строкой под плитками */
+.stat-zero { margin: .35rem 0 0; }
+.stat-zero::first-letter { text-transform: uppercase; }
 @media (max-width: 640px) {
   table.list tr.inv-row { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); }
   table.list tr.inv-row td { border-bottom: none; }
   table.list tr.inv-row td:first-child { flex: 1 1 8.5rem; min-width: 0; }
   td.inv-actions { white-space: normal; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .3rem; margin-left: auto; padding-top: 0; }
   td.inv-actions select { max-width: 9.5rem; }
+  td.inv-actions button + button { margin-left: 0; }
 }
 /* выпадающие списки не шире своей строки (длинные названия заклинаний и свитков) */
 .row > select { max-width: 100%; min-width: 0; }
@@ -372,6 +379,24 @@ table.list tr.inv-row td:first-child { width: 100%; }
 /* «Бежать» и «Пропустить» — редкие действия: без рамки и справа, чтобы не спорили с ударом */
 .fighter-rare { display: inline-flex; gap: .1rem; margin-left: auto; }
 .fighter-rare button { color: var(--muted); }
+/* оружие, которым сейчас не ударить (клинок на дистанции, лук без стрел): строкой, а не кнопкой, похожей на рабочую */
+.attack-wait { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; color: var(--faint); min-height: 32px; }
+.attack-wait b { font-weight: 550; color: var(--muted); }
+/* что только что произошло: на телефоне журнал ниже героев, а противники уезжают вверх — исход удара остаётся на виду,
+   прилипнув под шапкой */
+.cb-last { display: none; }
+@media (max-width: 900px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .cb-last {
+    display: grid; gap: .2rem; position: sticky; top: calc(var(--topbar-h) + var(--frieze-h) + var(--partybar-h) + 4px); z-index: 30; width: 100%;
+    margin: 0 0 .8rem; padding: .45rem .65rem; text-align: left; font-size: .84rem; font-weight: 500; line-height: 1.35; min-height: 0;
+    background: rgba(9, 13, 11, .96); backdrop-filter: blur(8px); border: 1px solid var(--line-2); border-left: 3px solid var(--brass);
+    border-radius: var(--radius-sm); box-shadow: 0 10px 22px rgba(0, 0, 0, .6); cursor: pointer;
+  }
+  .cb-last .e { display: flex; align-items: center; gap: .4rem; animation: msg-in .22s ease-out; }
+  .cb-last .e .t { flex: 1; min-width: 0; }
+  .cb-last .more { font-size: .74rem; color: var(--faint); }
+}
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) { .cb-last { top: 4px; } }
 /* противник-цель — красная рамка с отсветом */
 .foe { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
 .foe.hero-down { cursor: default; }
@@ -449,7 +474,11 @@ table.shop tr.unfit td:not(:last-child) { opacity: .5; }
 table.shop tr.unfit .buy { color: var(--muted); }
 .shop-actions { display: flex; justify-content: flex-end; align-items: center; gap: .3rem; }
 /* «Купить», «Куплено» и «Купить ещё» — одной ширины: строка не дёргается, палец остаётся на кнопке */
-.shop-actions .buy { min-width: 6.6rem; }
+.shop-actions .buy { min-width: 8.6rem; }
+/* не хватает монет: кнопка сама говорит, сколько, а цена гаснет */
+.shop-actions .buy.short { font-weight: 550; }
+/* телефон: цена — над кнопкой, справа, а не хвостом строки свойств */
+.shop-price { display: none; font-weight: 650; color: var(--brass); text-align: right; white-space: nowrap; margin-bottom: .25rem; }
 .shop-actions .refund { order: -1; color: var(--muted); }
 button.bought, table.shop tr.unfit button.bought { color: var(--ok); border-color: rgba(95, 197, 140, .55); cursor: default; }
 .shop-meta { display: none; font-size: .82rem; color: var(--muted); margin-top: .15rem; }
@@ -459,9 +488,12 @@ button.bought, table.shop tr.unfit button.bought { color: var(--ok); border-colo
   table.shop .wide-only { display: none; }
   table.shop td { padding: .55rem .2rem; vertical-align: middle; }
   .shop-meta { display: block; }
+  .shop-price { display: block; }
   /* кнопки — столбцом одной ширины, «Вернуть» под покупкой, а не рядом: колонка узкая, название не сжимается */
   .shop-actions { flex-wrap: wrap; width: 6.9rem; margin-left: auto; }
   .shop-actions .buy { min-width: 0; flex: 1 1 auto; }
+  /* «Не хватает» и «45 м» — в две строки: колонка кнопок узкая */
+  .shop-actions .buy.short { flex-direction: column; gap: 0; font-size: .76rem; line-height: 1.15; padding: .2rem .3rem; }
   .shop-actions .refund { order: 1; flex: 1 1 100%; }
   /* стрелы и дротики: «Купить» и «×10» в ту же ширину; после покупки на кнопке остаётся одна галочка */
   .shop-actions.stack button:not(.refund) { padding-left: .4rem; padding-right: .4rem; }
@@ -499,9 +531,10 @@ button.bought, table.shop tr.unfit button.bought { color: var(--ok); border-colo
 .log .e { padding: .22rem 0; border-bottom: 1px solid rgba(36, 53, 43, .6); }
 .log .e:last-child { border-bottom: none; }
 /* цвета журнала — те же, что у этих вещей в остальном интерфейсе: кровь — урон, латунь — опыт и удача, синий — магия */
-.log .e.hit { color: var(--ink); } .log .e.miss { color: var(--faint); } .log .e.damage { color: #ef8496; }
-.log .e.death { color: var(--blood-2); font-weight: 600; } .log .e.xp { color: var(--brass); } .log .e.luck { color: var(--note); }
-.log .e.spell { color: #9cc1ff; } .log .e.flee { color: var(--muted); font-style: italic; }
+:is(.log, .cb-last) .e.hit { color: var(--ink); } :is(.log, .cb-last) .e.miss { color: var(--muted); } :is(.log, .cb-last) .e.damage { color: #ef8496; }
+:is(.log, .cb-last) .e.death { color: var(--blood-2); font-weight: 600; } :is(.log, .cb-last) .e.xp { color: var(--brass); } :is(.log, .cb-last) .e.luck { color: var(--note); }
+:is(.log, .cb-last) .e.spell { color: #9cc1ff; } :is(.log, .cb-last) .e.flee { color: var(--muted); font-style: italic; }
+.log .e.miss { color: var(--faint); }
 
 /* ---------- текст Книги: свиток ---------- */
 /* рамка — девять кусков свитка со страницы Книги Жизни (углы с завитками и повторяющийся рваный край); справа завитки
@@ -568,6 +601,23 @@ button.bought, table.shop tr.unfit button.bought { color: var(--ok); border-colo
 .plan-zoom { position: absolute; top: 6px; right: 6px; width: 32px; min-height: 32px; background: rgba(15, 21, 18, .82); border-color: var(--line-2); box-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
 @media (pointer: coarse) { .plan-zoom { width: 40px; min-height: 40px; } }
 .exits button { text-align: left; }
+.exits button.hot { border-color: var(--blood-2); box-shadow: 0 0 0 1px rgba(224, 51, 79, .35), var(--bevel); }
+/* выход на плане — кольцо там, куда он ведёт; лист приближен в --s раз, кольцо остаётся своего размера */
+.plan-exit {
+  position: absolute; width: 26px; height: 26px; min-height: 0; padding: 0; border-radius: 50%; transform: translate(-50%, -50%) scale(calc(1 / var(--s, 1)));
+  background: rgba(244, 236, 214, .55); border: 2px solid var(--blood); box-shadow: 0 0 0 1px rgba(244, 236, 214, .9), 0 1px 4px rgba(60, 30, 10, .45);
+}
+.plan-exit::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--blood); opacity: .75; }
+button.plan-exit:active:not(:disabled) { transform: translate(-50%, -50%) scale(calc(1 / var(--s, 1))); }
+/* пройденное помещение: кольцо пустое и шире — номер на плане читается сквозь него */
+.plan-exit.known { width: 40px; height: 40px; background: transparent; border-color: rgba(60, 40, 20, .7); box-shadow: none; }
+.plan-exit.known::before { display: none; }
+.plan-exit.known.hot { background: rgba(196, 30, 58, .16); border-color: var(--blood); box-shadow: 0 0 0 4px rgba(196, 30, 58, .22); }
+.plan-exit.hot { background: rgba(196, 30, 58, .3); box-shadow: 0 0 0 1px rgba(244, 236, 214, .9), 0 0 0 5px rgba(196, 30, 58, .3); }
+.plan-exit.hot::before { opacity: 1; }
+@media (hover: hover) { .plan-exit:hover:not(:disabled) { background: rgba(196, 30, 58, .3); border-color: var(--blood); } }
+/* палец: поле нажатия шире кольца */
+@media (pointer: coarse) { .plan-exit::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; } }
 /* командное решение в чате: что предложено, «Согласен» / «Против», отсчёт */
 .decision { margin-top: .4rem; padding: .45rem .6rem; border: 1px solid var(--line); border-left: 3px solid var(--note); border-radius: var(--radius-sm); background: var(--bg-2); }
 /* куда вернуться: у двора вместо номера — слово, кнопке нужна ширина по тексту */
@@ -578,20 +628,32 @@ button.bought, table.shop tr.unfit button.bought { color: var(--ok); border-colo
 .plan-link.door { stroke: var(--blood); }
 .plan-dot { fill: var(--blood); stroke: #fff; stroke-width: 1; vector-effect: non-scaling-stroke; }
 
-/* экран локации: на компьютере две колонки, на телефоне — номера, текст, план */
+/* экран локации: на компьютере две колонки; на телефоне — текст параграфа, выходы, план (ведущему по номерам —
+   номера, текст, план) */
 .loc-layout { display: grid; gap: 0 1rem; grid-template-columns: 1fr 1fr; grid-template-areas: 'nums text' 'plan text'; align-items: start; }
 .loc-nums { grid-area: nums; } .loc-plan { grid-area: plan; } .loc-text { grid-area: text; scroll-margin-top: calc(var(--topbar-h) + 60px); }
 @media (max-width: 900px) {
   .loc-layout { grid-template-columns: 1fr; grid-template-areas: 'nums' 'text' 'plan'; }
   .loc-layout.chat-first { grid-template-areas: 'text' 'nums' 'plan'; }
 }
+/* встреча в пути: одна колонка по центру — ни номеров, ни плана у неё нет */
+.loc-layout.road { grid-template-columns: minmax(0, 46rem); grid-template-areas: 'text' 'plan'; justify-content: center; }
 
 /* ---------- карта мира ---------- */
-.map-scroll { position: relative; }
+/* окно карты: сама карта шире окна в zoom.s раз (MapView) и стоит в нём прокруткой — с мышью она неподвижна,
+   на тач-экране её двигают пальцем */
+.map-frame { position: relative; border-radius: var(--radius-sm); box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--line-2), 0 10px 26px rgba(0, 0, 0, .5); }
+/* ширина задана явно: иначе ограничение высоты (телефон в альбомной ориентации) через пропорцию сузило бы и окно */
+.map-scroll { position: relative; width: 100%; overflow: hidden; aspect-ratio: var(--map-aspect, 1.42); border-radius: var(--radius-sm); background: var(--bg-2); }
+@media (pointer: coarse) {
+  .map-scroll { overflow: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .map-scroll::-webkit-scrollbar { display: none; }
+}
 .map-hint { display: none; margin: .4rem 0 0; }
+@media (pointer: coarse) { .map-hint { display: block; } }
 .map-action { display: none; }
-.map-wrap { position: relative; width: 100%; overflow: hidden; border-radius: var(--radius-sm); box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--line-2), 0 10px 26px rgba(0, 0, 0, .5); }
-.map-wrap img { width: 100%; height: auto; border-radius: var(--radius-sm); }
+.map-wrap { position: relative; width: 100%; overflow: hidden; }
+.map-wrap img { width: 100%; height: auto; }
 .map-node {
   position: absolute; transform: translate(-50%, -50%); background: rgba(8, 12, 10, .9); border: 1.5px solid var(--stone);
   border-radius: 3px; padding: .12rem .5rem; font-size: .72rem; font-weight: 550; white-space: nowrap; cursor: pointer; color: var(--ink);
@@ -625,8 +687,15 @@ button.bought, table.shop tr.unfit button.bought { color: var(--ok); border-colo
   .map-node:not(.cross):not(.current):not(.selected):is(:hover, :focus-visible) .map-name { opacity: 1; }
   .map-node.visited:not(.cross):not(.current):not(.selected) { border-color: #9be8ba; }
 }
-/* палец промахивается мимо мелкой метки — невидимое поле вокруг расширяет область нажатия */
-@media (pointer: coarse) { .map-node::after { content: ''; position: absolute; inset: -9px -4px; } }
+/* палец промахивается мимо мелкой метки — невидимое поле вокруг расширяет область нажатия; у креста оно 40 × 40 */
+@media (pointer: coarse) {
+  .map-node::after { content: ''; position: absolute; inset: -9px -4px; }
+  .map-wrap .map-node.cross::after { inset: -11px; border-radius: 50%; }
+}
+/* нажатая метка не съезжает со своего места (общий сдвиг нажатой кнопки отменил бы её привязку к точке карты) */
+button.map-node:active:not(:disabled) { transform: translate(-50%, -50%); }
+button.map-node.anchor-left:active:not(:disabled) { transform: translate(-6px, -50%); }
+button.map-node.anchor-right:active:not(:disabled) { transform: translate(calc(-100% + 6px), -50%); }
 .map-node.current { background: linear-gradient(180deg, #e63d58, #a3152d); border-color: #ffb3c0; color: #fff; font-weight: 700; }
 .map-node.selected { box-shadow: 0 0 0 3px rgba(143, 211, 168, .45); }
 .map-node.visited:not(.current) { border-color: var(--ok); }
@@ -849,7 +918,18 @@ details.add-hero[open] > summary::before { content: '−'; }
 details.add-hero > summary::-webkit-details-marker { display: none; }
 
 /* переключатель героев на телефоне */
-.hero-switch { position: sticky; top: calc(var(--topbar-h) + var(--frieze-h) + var(--partybar-h)); z-index: 30; display: flex; gap: .3rem; overflow-x: auto; scrollbar-width: none; padding: .3rem; margin: 0 0 .8rem; background: rgba(9, 13, 11, .94); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: var(--radius); }
+/* героев больше, чем помещается: у края, за которым есть ещё вкладки, — латунный отсвет (у начала и конца ленты его
+   закрывает заплатка, которая едет вместе с лентой) */
+.hero-switch {
+  position: sticky; top: calc(var(--topbar-h) + var(--frieze-h) + var(--partybar-h)); z-index: 30; display: flex; gap: .3rem; overflow-x: auto; scrollbar-width: none; padding: .3rem; margin: 0 0 .8rem; border: 1px solid var(--line); border-radius: var(--radius);
+  --sw: #0a0e0c;
+  background:
+    linear-gradient(90deg, var(--sw) 45%, transparent) 0 0 / 30px 100% no-repeat local,
+    linear-gradient(270deg, var(--sw) 45%, transparent) 100% 0 / 30px 100% no-repeat local,
+    linear-gradient(90deg, rgba(214, 178, 106, .5), transparent) 0 0 / 18px 100% no-repeat scroll,
+    linear-gradient(270deg, rgba(214, 178, 106, .5), transparent) 100% 0 / 18px 100% no-repeat scroll,
+    var(--sw);
+}
 .hero-switch::-webkit-scrollbar { display: none; }
 .hero-switch button { flex: none; min-height: 34px; padding: .25rem .8rem; background: transparent; border-color: transparent; color: var(--muted); box-shadow: none; }
 .hero-switch button.active { background: var(--slab-hi); border-color: var(--line-2); color: var(--ink); box-shadow: var(--bevel); }
@@ -966,9 +1046,8 @@ main.page, .topbar-inner, .party-bar-inner { padding-left: max(16px, env(safe-ar
   .hero-cover .cta button { flex: 1 1 140px; }
   .hero-cover .cta .cta-main { flex-basis: 100%; }
   .modal-back { align-items: flex-end; padding: 0; }
-  /* карта шире экрана, листается вбок; выбранный путь — плашкой над нижней панелью */
-  .map-scroll { overflow-x: auto; overscroll-behavior-x: contain; border-radius: var(--radius-sm); scrollbar-width: thin; }
-  .map-scroll .map-wrap { width: max(780px, 100%); max-width: none; box-shadow: none; }
+  /* окно карты выше, чем сама карта, и не выше экрана; выбранный путь — плашкой над нижней панелью */
+  .map-scroll { aspect-ratio: 1 / 1.08; max-height: calc(100dvh - var(--tabbar-h) - var(--topbar-h) - var(--partybar-h) - 5.5rem); }
   .map-scroll .map-node { font-size: .7rem; padding: .1rem .45rem; border-width: 1.5px; }
   .map-route-card { display: none; }
   .map-action {
@@ -979,12 +1058,12 @@ main.page, .topbar-inner, .party-bar-inner { padding-left: max(16px, env(safe-ar
   .map-action .grow { flex: 1; min-width: 0; }
   .modal { max-height: 92dvh; border-radius: 12px 12px 0 0; padding-bottom: calc(1rem + var(--safe-b)); }
 }
-@media (max-width: 807px) { .map-hint { display: block; } }
 /* телефон в альбомной ориентации: шапка с полосой партии уезжает при прокрутке, нижняя панель ниже — тексту больше места */
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   :root { --tabbar-h: 56px; }
   .topbar { position: relative; }
   .hero-switch { top: 0; }
+  .map-scroll { max-height: calc(100dvh - var(--tabbar-h) - 3rem); }
   .loc-text { scroll-margin-top: .5rem; }
   .tabbar a, .tabbar button { gap: 1px; }
   .tabbar .count { top: 2px; }
@@ -1000,6 +1079,15 @@ main.page, .topbar-inner, .party-bar-inner { padding-left: max(16px, env(safe-ar
   .hero-cover .cta button { flex: 0 1 auto; }
 }
 @media (max-width: 640px) {
+  /* полоса партии: все герои на одном экране — имя и полосы жизней и маны; портрет и монеты — в «Партии» */
+  :root { --partybar-h: 40px; }
+  .party-bar-inner { gap: .3rem; padding-top: .22rem; padding-bottom: .22rem; }
+  .hero-pill { min-width: 0; flex: 1 1 0; grid-template-columns: minmax(0, 1fr); padding: .1rem .4rem .24rem; }
+  .hero-pill img { display: none; }
+  .hero-pill .nm { display: block; font-size: .72rem; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; }
+  .day-pill b { font-size: 1.1rem; }
+  .hero-pill .nm span { display: none; }
+  .day-pill { padding: .1rem .45rem; }
   h1 { font-size: 1.6rem; }
   h2 { font-size: 1.28rem; }
   .card { padding: .9rem .85rem; }

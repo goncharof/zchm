@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { BowArrow, ChevronRight, SlidersHorizontal, Swords } from 'lucide-vue-next'
 import { idx } from '@/data'
-import type { Hero } from '@/engine/model'
+import type { Hero, LogEntry } from '@/engine/model'
 import { attacksLabel, heroDefense, heroWeapons, isActive } from '@/engine/character'
 import { fightLog, toHit } from '@/engine/combat'
 import { entryName, salePrice } from '@/engine/inventory'
 import type { LootItem } from '@/engine/loot'
 import { fleeTarget } from '@/engine/rules'
+import { roundsWord } from '@/engine/words'
 import { wardName } from '@/engine/spells'
 import { useGameStore } from '@/stores/game'
 import { classArt, pct } from '@/ui/format'
@@ -16,6 +17,7 @@ import LogPanel from '@/components/LogPanel.vue'
 import MonsterPicker from '@/components/MonsterPicker.vue'
 import SpellCaster from '@/components/SpellCaster.vue'
 import HintTip from '@/components/HintTip.vue'
+import DieFace from '@/components/DieFace.vue'
 
 const store = useGameStore()
 const router = useRouter()
@@ -109,6 +111,11 @@ function weaponWhy(w: ReturnType<typeof heroWeapons>[number]) {
   if (w.needsAmmo && !w.ammoEntry) return 'Нет стрел — купите их в лавке'
   return c.value?.phase === 'ranged' && !w.ranged ? 'Сначала сойдитесь вплотную' : 'Противник вплотную — из лука не выстрелить'
 }
+/** то же коротко — подписью у оружия, которым сейчас не ударить */
+function weaponWait(w: ReturnType<typeof heroWeapons>[number]) {
+  if (w.needsAmmo && !w.ammoEntry) return 'нет стрел'
+  return c.value?.phase === 'ranged' && !w.ranged ? 'в ближнем бою' : 'не вплотную'
+}
 function ammoText(w: ReturnType<typeof heroWeapons>[number]) {
   if (w.needsAmmo) return ` · стрел ${w.ammoLeft ?? 0}${w.ammoEntry?.ref === 'elfiyskaya-strela' ? ' (эльф.)' : ''}`
   if (w.thrown && (w.ammoLeft ?? 0) > 1) return ` · ${w.ammoLeft} шт.`
@@ -121,6 +128,23 @@ const result = computed(() => (c.value?.finished === 'victory' ? 'Победа' 
 const extraOpen = ref(false)
 /** журнал под боем — только этот бой, а не вся игра с покупками и переходами */
 const log = computed(() => fightLog(store.game?.log ?? []))
+/** что только что произошло — записи журнала, добавленные последним действием (удар и его урон, ход монстров). На телефоне
+ *  журнал ниже героев: исход удара виден в полосе под шапкой, нажатие на неё ведёт к журналу */
+const LAST_SHOWN = 3
+const recent = ref<LogEntry[]>([])
+let logSeen = log.value.length
+let logFirst = log.value[0]?.t
+watch(() => log.value.length, (n) => {
+  // новый бой — журнал начался заново
+  if (log.value[0]?.t !== logFirst || n < logSeen) { logFirst = log.value[0]?.t; logSeen = n; recent.value = []; return }
+  if (n > logSeen) recent.value = log.value.slice(logSeen)
+  logSeen = n
+})
+const recentShown = computed(() => recent.value.slice(-LAST_SHOWN))
+/** выпавшие кубики из строки журнала: «к18 = 7», «к6 = 3» */
+const diceOf = (text: string) => [...text.matchAll(/к(\d+) = (\d+)/g)].slice(0, 2).map((m) => ({ sides: Number(m[1]), value: Number(m[2]) }))
+const logBox = ref<HTMLElement | null>(null)
+function toLog() { void nextTick(() => logBox.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })) }
 function finish() {
   const back = c.value?.returnTo
   store.endCombat()
@@ -192,6 +216,12 @@ function monsterState(m: NonNullable<typeof c.value>['monsters'][number]) {
       </div>
     </div>
 
+    <button v-if="recentShown.length" class="cb-last" aria-label="Последние события боя — к журналу" @click="toLog">
+      <span v-if="recent.length > recentShown.length" class="more">… ещё {{ recent.length - recentShown.length }} — в журнале</span>
+      <span v-for="(e, i) in recentShown" :key="`${e.t}:${i}:${e.text}`" class="e" :class="e.kind"><DieFace v-for="(d, k) in diceOf(e.text)" :key="k" :sides="d.sides" :value="d.value" :size="22" /><span class="t">{{ e.text }}</span></span>
+    </button>
+    <span class="sr-only" role="status">{{ recentShown.map((e) => e.text).join(' ') }}</span>
+
     <div class="combat-grid">
       <div class="cg-foes">
         <h3>Противники <span v-if="!c.finished && alive.length > 1" class="small muted">— нажмите, чтобы выбрать цель</span></h3>
@@ -218,7 +248,7 @@ function monsterState(m: NonNullable<typeof c.value>['monsters'][number]) {
         <template v-if="c.allies.length">
           <h3>Союзники</h3>
           <div v-for="a in c.allies" :key="a.uid" class="card tight" :class="{ 'hero-down': a.dead }">
-            <div class="row between"><b>{{ a.name }}</b><span class="small muted">защита {{ a.defense }} · атаки {{ a.attacks === 'none' ? 'нет' : a.attacks }}<template v-if="a.rounds > 0"> · {{ a.rounds }} раунд(ов)</template><template v-if="a.dead"> · исчез</template></span></div>
+            <div class="row between"><b>{{ a.name }}</b><span class="small muted">защита {{ a.defense }} · атаки {{ a.attacks === 'none' ? 'нет' : a.attacks }}<template v-if="a.rounds > 0"> · {{ roundsWord(a.rounds) }}</template><template v-if="a.dead"> · исчез</template></span></div>
             <div class="bar" style="margin:.3rem 0"><i :style="{ width: pct(a.lives, a.maxLives) }" /></div>
             <div class="small muted">жизни {{ Math.max(0, a.lives) }}/{{ a.maxLives }} · {{ a.companionUid ? `спутник партии, осталось боёв: ${store.game?.companions.find(c => c.uid === a.companionUid)?.battlesLeft ?? '—'}` : `призвал: ${store.heroes.find(h => h.uid === a.ownerUid)?.name ?? '—'}` }}</div>
           </div>
@@ -239,8 +269,10 @@ function monsterState(m: NonNullable<typeof c.value>['monsters'][number]) {
           </div>
           <div v-if="h.buffs.length" class="row small" style="margin-bottom:.3rem"><span v-for="(b, i) in h.buffs" :key="i" class="badge accent" :title="b.stat === 'ward' && b.ward ? wardName(b.ward) : ''">{{ b.source }}<template v-if="b.rounds > 0"> ({{ b.rounds }})</template></span></div>
           <div v-if="canAct(h)" class="row fighter-actions">
-            <button v-for="w in heroWeapons(h, idx)" :key="w.slot + w.name" class="small primary attack" :disabled="!targetMonster || !weaponReady(w)" :title="weaponReady(w) ? needRoll(h, w.slot) : weaponWhy(w)" @click="store.attack(h.uid, w.slot, target)"><component :is="w.ranged ? BowArrow : Swords" :size="15" aria-hidden="true" />{{ w.name }} ({{ attacksLabel(w) }}){{ ammoText(w) }} <span class="muted">{{ weaponReady(w) ? needRoll(h, w.slot) : '' }}</span></button>
-            <button v-if="!heroWeapons(h, idx).some(w => !w.ranged)" class="small" :disabled="!targetMonster || c.phase === 'ranged'" :title="needRoll(h, 'unarmed')" @click="store.attack(h.uid, 'unarmed', target)">Голыми руками <span class="muted">{{ needRoll(h, 'unarmed') }}</span></button>
+            <!-- сначала то, чем можно ударить сейчас; остальное оружие — строкой с причиной -->
+            <button v-for="w in heroWeapons(h, idx).filter(weaponReady)" :key="w.slot + w.name" class="small primary attack" :disabled="!targetMonster" :title="needRoll(h, w.slot)" @click="store.attack(h.uid, w.slot, target)"><component :is="w.ranged ? BowArrow : Swords" :size="15" aria-hidden="true" />{{ w.name }} ({{ attacksLabel(w) }}){{ ammoText(w) }} <span class="muted">{{ needRoll(h, w.slot) }}</span></button>
+            <span v-for="w in heroWeapons(h, idx).filter((x) => !weaponReady(x))" :key="'wait' + w.slot + w.name" class="attack-wait" :title="weaponWhy(w)"><component :is="w.ranged ? BowArrow : Swords" :size="14" aria-hidden="true" /><b>{{ w.name }}</b> — {{ weaponWait(w) }}</span>
+            <button v-if="c.phase !== 'ranged' && !heroWeapons(h, idx).some(w => !w.ranged)" class="small" :disabled="!targetMonster" :title="needRoll(h, 'unarmed')" @click="store.attack(h.uid, 'unarmed', target)">Голыми руками <span class="muted">{{ needRoll(h, 'unarmed') }}</span></button>
             <span class="fighter-rare">
               <button class="small ghost" @click="store.flee(h.uid)" :title="`Нужно выкинуть ${fleeNeed()}+`">Бежать ({{ fleeNeed() }}+)</button>
               <button class="small ghost" @click="store.skip(h.uid)">Пропустить</button>
@@ -250,7 +282,7 @@ function monsterState(m: NonNullable<typeof c.value>['monsters'][number]) {
           <div v-if="!canAct(h) && isActive(h) && !c.escaped.includes(h.uid) && c.turn === 'heroes' && !c.finished" class="small muted">{{ store.canControl(h.uid) ? 'ждёт следующего раунда' : `ходит ${store.ownerOf(h.uid) ?? 'другой игрок'}` }}</div>
         </div>
       </div>
-      <div class="cg-log">
+      <div ref="logBox" class="cg-log">
         <h3>Журнал</h3>
         <LogPanel :entries="log" :limit="60" />
       </div>

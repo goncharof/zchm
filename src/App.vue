@@ -40,8 +40,8 @@ const onTable = computed(() => route.path === '/table')
 const chatOnScreen = computed(() => onTable.value || (route.path.startsWith('/location/') && (store.aiGm || (store.online && !store.isGm))))
 watch(() => route.fullPath, () => { more.value = false; refMenu.value = false; savesOpen.value = false; roomOpen.value = false; if (route.path === '/table') chatOpen.value = false })
 // полоса партии — там, где за героями следят, но их листов на экране нет: в бою, на главной и в «Партии» герои уже
-// показаны, в справочнике они не нужны
-const partyBar = computed(() => heroes.value.length > 0 && ['/map', '/location', '/table', '/shop'].some((x) => route.path.startsWith(x)))
+// показаны, в лавке — рядом «Покупает» с монетами и героями в трактире, в справочнике они не нужны
+const partyBar = computed(() => heroes.value.length > 0 && ['/map', '/location', '/table'].some((x) => route.path.startsWith(x)))
 watchEffect(() => document.documentElement.classList.toggle('no-partybar', !partyBar.value))
 // меню «Справочник» и плавающий чат закрываются щелчком мимо и клавишей Esc
 const moreRef = ref<HTMLElement | null>(null)

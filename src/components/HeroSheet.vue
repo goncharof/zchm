@@ -19,8 +19,9 @@ const showPicker = ref(false)
 /** чужой герой в сетевой игре — только просмотр */
 const ro = computed(() => !store.canControl(props.hero.uid))
 const owner = computed(() => store.ownerOf(props.hero.uid))
-/** ручная правка — для ведущего (в игре без ведущего — для всех) */
-const gmTools = computed(() => store.isGm && !store.aiGm)
+/** ручная правка жизней, монет и опыта — инструмент ведущего, как и на экране локации: одиночная игра с «Режимом
+ *  ведущего», в сети — хозяин комнаты с ведущим-человеком */
+const gmTools = computed(() => store.gmTools)
 const transferTo = ref('')
 /** распознаватель напитков есть у кого-то в партии (иначе кнопка «Распознать» только ругалась бы) */
 const hasRecognizer = computed(() => store.heroes.some((x) => x.inventory.some((i) => i.kind === 'item' && i.ref === 'raspoznavatel-napitkov')))
@@ -29,8 +30,19 @@ const newName = ref(props.hero.name)
 
 const equipped = computed(() => (Object.entries(props.hero.equipment) as [EquipSlot, string][]).map(([slot, uid]) => {
   const e = props.hero.inventory.find((x) => x.uid === uid)
-  return { slot, name: e ? entryName(e, idx) : '?', detail: e ? detail(e) : '' }
+  return { slot, entry: e, name: e ? entryName(e, idx) : '?', detail: e ? detail(e) : '' }
 }))
+/** мешок — всё, что не надето: надетое показано один раз, в «Снаряжении» */
+const bag = computed(() => props.hero.inventory.filter((e) => !isEquipped(e)))
+const hasPoison = computed(() => props.hero.inventory.some((x) => x.kind === 'item' && x.ref === 'yad'))
+/** характеристики: нулевые (у нового героя — все четыре) — одной строкой, а не плитками с нулями */
+const stats = computed(() => [
+  { name: 'Сила', value: heroStrength(props.hero, idx) },
+  { name: 'Ловкость', value: heroDexterity(props.hero) },
+  { name: 'Меткость', value: heroAccuracy(props.hero, idx) },
+  { name: 'Удача', value: heroLuck(props.hero, idx) },
+])
+const zeroStats = computed(() => stats.value.filter((s) => !s.value).map((s) => s.name.toLowerCase()))
 
 function detail(e: InventoryEntry): string {
   if (e.kind === 'weapon') { const w = idx.weapon(e.ref); return w.attacks ? `атаки ${attacksStr(w.attacks)}` : '' }
@@ -96,14 +108,12 @@ const statusText = computed(() => {
       <div v-if="next" class="vital" :title="`Опыт: до ${hero.level + 1} уровня ${next - hero.xp} очков`"><span><i class="ic-xp">★</i> {{ hero.xp }}/{{ next }}</span><div class="bar xp"><i :style="{ width: pct(hero.xp - prevXp, next - prevXp) }" /></div></div>
     </div>
     <div class="stat-grid">
-      <div><span>Сила</span><b>{{ heroStrength(hero, idx) }}</b></div>
-      <div><span>Ловкость</span><b>{{ heroDexterity(hero) }}</b></div>
-      <div><span>Меткость</span><b>{{ heroAccuracy(hero, idx) }}</b></div>
-      <div><span>Удача</span><b>{{ heroLuck(hero, idx) }}</b></div>
+      <template v-for="s in stats" :key="s.name"><div v-if="s.value"><span>{{ s.name }}</span><b>{{ s.value }}</b></div></template>
       <div><span>Защита</span><b>{{ heroDefense(hero, idx) }}</b></div>
       <div><span>Монеты</span><b>{{ hero.money }}</b></div>
       <div v-if="!next"><span>Опыт</span><b>{{ hero.xp }}</b></div>
     </div>
+    <p v-if="zeroStats.length" class="small muted stat-zero">{{ zeroStats.join(', ') }} — 0</p>
 
     <div v-if="hero.buffs.length" class="row small" style="margin-top:.4rem"><span class="muted">Эффекты:</span><span v-for="(b, i) in hero.buffs" :key="i" class="badge accent">{{ b.source }}</span></div>
     <div v-if="hero.pendingSpellPicks > 0 && !ro" class="row" style="margin-top:.6rem">
@@ -115,19 +125,26 @@ const statusText = computed(() => {
     <div v-if="!equipped.length" class="muted small">Ничего не надето: защита {{ heroDefense(hero, idx) }}, атаки без оружия 1-1-1-2-2-2.</div>
     <table v-else class="list">
       <tbody>
-        <tr v-for="e in equipped" :key="e.slot"><td class="muted">{{ SLOT_NAMES[e.slot] }}</td><td>{{ e.name }} <span class="small muted">{{ e.detail }}</span></td><td style="text-align:right"><button v-if="!ro" class="small" @click="store.unequipItem(hero.uid, e.slot)">Снять</button></td></tr>
+        <tr v-for="e in equipped" :key="e.slot" class="inv-row">
+          <td><div class="slot-name">{{ SLOT_NAMES[e.slot] }}</div>{{ e.name }}<span v-if="e.entry?.poisoned" class="badge" style="margin-left:.3rem">яд</span> <span class="small muted">{{ e.detail }}</span></td>
+          <td v-if="!ro" class="inv-actions">
+            <button v-if="e.entry && canPoison(e.entry) && hasPoison" class="small" @click="act(() => store.poisonWeapon(hero.uid, e.entry!.uid))">Смазать ядом</button>
+            <button v-if="shop && e.entry && salePrice(e.entry, idx) > 0" class="small" @click="act(() => store.sellItem(hero.uid, e.entry!.uid))">Продать за {{ salePrice(e.entry, idx) }}</button>
+            <button class="small" @click="store.unequipItem(hero.uid, e.slot)">Снять</button>
+          </td>
+        </tr>
       </tbody>
     </table>
 
     <p v-if="needsArrows" class="small" style="color:var(--danger);margin-top:.3rem">Лук без стрел: купите стрелы в лавке.</p>
-    <h3 style="margin-top:.9rem">Инвентарь</h3>
-    <div v-if="!hero.inventory.length" class="muted small">Пусто.</div>
+    <h3 style="margin-top:.9rem">В мешке</h3>
+    <div v-if="!bag.length" class="muted small">Пусто.</div>
     <table v-else class="list">
       <tbody>
-        <tr v-for="e in hero.inventory" :key="e.uid" class="inv-row">
-          <td>{{ entryName(e, idx) }}<span v-if="e.qty > 1"> ×{{ e.qty }}</span><span v-if="e.poisoned" class="badge" style="margin-left:.3rem">яд</span><span v-if="isEquipped(e)" class="badge" style="margin-left:.3rem">надето</span><div class="small muted inv-detail" :title="detail(e)">{{ detail(e) }}</div></td>
+        <tr v-for="e in bag" :key="e.uid" class="inv-row">
+          <td>{{ entryName(e, idx) }}<span v-if="e.qty > 1"> ×{{ e.qty }}</span><span v-if="e.poisoned" class="badge" style="margin-left:.3rem">яд</span><div class="small muted inv-detail" :title="detail(e)">{{ detail(e) }}</div></td>
           <td v-if="!ro" class="inv-actions">
-            <template v-if="canEquip(e) && !isEquipped(e)">
+            <template v-if="canEquip(e)">
               <button class="small" @click="act(() => store.equipItem(hero.uid, e.uid))">Надеть</button>
               <button v-if="e.kind === 'weapon' && idx.weapon(e.ref).hand === 'any'" class="small" @click="act(() => store.equipItem(hero.uid, e.uid, 'leftHand'))">В левую</button>
               <button v-if="e.kind === 'weapon' && idx.weapon(e.ref).throwable" class="small" @click="act(() => store.equipItem(hero.uid, e.uid, 'ranged'))">Метать</button>
@@ -135,7 +152,7 @@ const statusText = computed(() => {
             <button v-if="e.kind === 'bottle'" class="small" @click="act(() => store.drink(hero.uid, e.uid))">Выпить</button>
             <button v-if="e.kind === 'bottle' && !e.identified && !e.verdict && hasRecognizer" class="small" @click="act(() => store.identifyBottle(hero.uid, e.uid))">Распознать</button>
             <button v-if="e.kind === 'scroll'" class="small" @click="act(() => store.copyScroll(hero.uid, e.uid))">В книгу</button>
-            <button v-if="canPoison(e) && hero.inventory.some(x => x.kind === 'item' && x.ref === 'yad')" class="small" @click="act(() => store.poisonWeapon(hero.uid, e.uid))">Смазать ядом</button>
+            <button v-if="canPoison(e) && hasPoison" class="small" @click="act(() => store.poisonWeapon(hero.uid, e.uid))">Смазать ядом</button>
             <button v-if="shop && salePrice(e, idx) > 0" class="small" @click="act(() => store.sellItem(hero.uid, e.uid))">Продать за {{ salePrice(e, idx) }}</button>
             <select v-if="store.heroes.length > 1" class="small" v-model="transferTo" @change="act(() => { if (transferTo) store.transferItem(hero.uid, transferTo, e.uid); transferTo = '' })">
               <option value="">Передать…</option>

@@ -71,8 +71,21 @@ const hereTitle = computed(() => {
 const backLabel = (n: number) => (isYard(n) ? roomOf(plan.value!, n)?.kind ?? 'двор' : String(n))
 /** сколько параграфов локации партия прошла (дворы без параграфа не считаются) */
 const visitedCount = computed(() => visited.value.filter((n) => n > 0).length)
-/** куда можно вернуться: помещения, где партия уже была */
-const back = computed(() => [...visited.value].filter((n) => n !== room.value).sort((a, b) => a - b))
+/** куда можно вернуться: помещения, где партия уже была; соседние сюда не входят — они уже названы среди выходов */
+const back = computed(() => [...visited.value].filter((n) => n !== room.value && !exits.value.some((e) => e.to === n)).sort((a, b) => a - b))
+/** выходы на плане: кольцо там, куда ведёт выход, — видно, какая дверь «вперёд и направо»; нажатие ведёт туда же, что
+ *  и кнопка выхода. Наведение на кнопку подсвечивает кольцо, и наоборот */
+const exitSpots = computed(() => {
+  const pl = plan.value
+  if (!walk.value || !pl) return []
+  return exits.value.flatMap((e) => { const r = roomOf(pl, e.to); return r ? [{ ...e, x: r.x, y: r.y, label: `${REL_GO[e.rel]}: ${e.what}` }] : [] })
+})
+const hotExit = ref<number | null>(null)
+/** подсветка пары «кнопка — кольцо» — только там, где есть наведение: на тач-экране она залипла бы после касания */
+const canHover = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover)').matches
+const hot = (n: number | null) => { if (canHover) hotExit.value = n }
+/** встреча в пути у игроков: одна колонка, без номеров и плана */
+const roadPlayer = computed(() => props.id === 'doroga' && !tools.value && !hideText.value)
 /** где план открыт: помещения, где партия была, и пути между ними; координаты — проценты ширины и высоты картинки */
 const PLAN_ASPECT = 1087 / 1654
 const opened = computed(() => {
@@ -107,7 +120,10 @@ const opened = computed(() => {
       for (let i = 1; i < steps + 1; i++) spot(r.x + ((o.x - r.x) * i) / (steps + 1), r.y + ((o.y - r.y) * i) / (steps + 1), 5)
     }
   }
-  return { rects, spots, bounds: bounds.x1 > bounds.x0 ? bounds : null }
+  if (bounds.x1 <= bounds.x0) return { rects, spots, bounds: null }
+  // выходы оттуда, где партия стоит, тоже в окне плана: кольцо выхода не оказывается за его краем
+  for (const e of exitSpots.value) grow(e.x - 0.03, e.y - 0.03 * PLAN_ASPECT, e.x + 0.03, e.y + 0.03 * PLAN_ASPECT)
+  return { rects, spots, bounds }
 })
 /**
  * План приближён к разведанной части: пока пройдено два-три помещения, весь лист — это экран пустого пергамента с точкой
@@ -315,18 +331,16 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
       <p>Партия не в этой локации. Войти можно с карты, когда партия до неё дойдёт.</p>
       <router-link class="btn" to="/map"><MapIcon :size="16" aria-hidden="true" />К карте</router-link>
     </div>
-    <div v-else class="loc-layout" :class="{ 'chat-first': hideText }">
-      <div class="loc-nums">
-        <div v-if="id === 'doroga' && !tools && !hideText" class="card tight">
-          <p class="small muted" style="margin:0">{{ roadHere ? 'В пути случилась встреча. Разыграйте её — и партия пойдёт дальше.' : 'Встреч в пути нет — возвращайтесь к карте.' }}</p>
-        </div>
-        <div v-else-if="walk" class="card tight">
-          <p style="margin:0 0 .5rem"><b>{{ hereTitle }}</b> {{ around }} <HintTip label="Как ходить по локации">Идти можно в соседнее помещение или вернуться в пройденное. План открывается по мере пути.</HintTip></p>
+    <!-- телефон: сначала текст и действия параграфа, под ними — куда идти дальше, затем план -->
+    <div v-else class="loc-layout" :class="{ 'chat-first': hideText || walk, road: roadPlayer }">
+      <div v-if="!roadPlayer" class="loc-nums">
+        <div v-if="walk" class="card tight">
+          <p style="margin:0 0 .5rem"><b>{{ hereTitle }}</b> {{ around }} <HintTip label="Как ходить по локации">Идти можно в соседнее помещение или вернуться в пройденное. План открывается по мере пути; кольца на нём — выходы отсюда, их тоже можно нажимать.</HintTip></p>
           <div class="row exits">
-            <button v-for="e in exits" :key="e.to" class="small" :class="{ ghost: e.known }" @click="go(e.to)">{{ REL_GO[e.rel] }}: {{ e.what }}<span v-if="e.known && !isYard(e.to)"> · § {{ e.to }}</span></button>
+            <button v-for="e in exits" :key="e.to" class="small" :class="{ ghost: e.known, hot: hotExit === e.to }" @click="go(e.to)" @mouseenter="hot(e.to)" @mouseleave="hot(null)" @focus="hot(e.to)" @blur="hot(null)">{{ REL_GO[e.rel] }}: {{ e.what }}<span v-if="e.known && !isYard(e.to)"> · § {{ e.to }}</span></button>
           </div>
           <template v-if="back.length">
-            <p class="small muted" style="margin:.6rem 0 .3rem">Вернуться:</p>
+            <p class="small muted" style="margin:.6rem 0 .3rem">Вернуться в пройденное:</p>
             <div class="numgrid back"><button v-for="n in back" :key="n" class="visited" @click="go(n)">{{ backLabel(n) }}</button></div>
           </template>
         </div>
@@ -346,6 +360,7 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
                 <!-- где стоит партия: кольцо, номер помещения виден сквозь него -->
                 <ellipse class="plan-here" :cx="hereSpot.x * 100" :cy="hereSpot.y * 100" rx="3.4" :ry="3.4 * PLAN_ASPECT" />
               </svg>
+              <button v-for="e in exitSpots" :key="e.to" class="plan-exit" :class="{ hot: hotExit === e.to, known: e.known }" :style="{ left: e.x * 100 + '%', top: e.y * 100 + '%', '--s': planView.s.toFixed(3) }" :title="e.label" :aria-label="e.label" @click="go(e.to)" @mouseenter="hot(e.to)" @mouseleave="hot(null)" @focus="hot(e.to)" @blur="hot(null)" />
             </div>
             <button v-if="planZoomable" class="small icon plan-zoom" :title="planFull ? 'Приблизить к пройденному' : 'Показать весь лист'" :aria-label="planFull ? 'Приблизить к пройденному' : 'Показать весь лист'" :aria-pressed="planFull" @click="planFull = !planFull"><component :is="planFull ? Minimize2 : Maximize2" :size="15" aria-hidden="true" /></button>
           </div>
@@ -372,6 +387,7 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
             <GmChat height="40vh" />
           </template>
         </div>
+        <div v-else-if="!paragraph && roadPlayer" class="card empty">Встреч в пути нет — возвращайтесь к карте.<router-link class="btn small" to="/map"><MapIcon :size="15" aria-hidden="true" />К карте</router-link></div>
         <div v-else-if="!paragraph" class="card empty">{{ !walk ? 'Выберите номер параграфа.' : isYard(room) ? `${hereTitle} Здесь тихо — выберите, куда идти дальше.` : 'Партия у входа в локацию. Выберите, куда идти.' }}</div>
         <div v-else class="card">
           <div class="row between">
@@ -382,6 +398,7 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
               </label>
             </div>
           </div>
+          <p v-if="roadHere" class="small muted" style="margin:0 0 .5rem">Разыграйте встречу — и партия пойдёт дальше.</p>
 
           <div v-if="gm && !revealed" class="row"><span class="muted">Режим ведущего: текст скрыт от игроков.</span><button class="small" @click="revealed = true">Показать текст</button></div>
           <template v-else-if="!fullText">
@@ -433,7 +450,8 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
             </div>
           </details>
           <!-- как на странице Книги: вензель со щитом внизу, в щите — номер -->
-          <div class="flourish" aria-hidden="true"><span>{{ paragraph.n }}</span></div>
+          <!-- у встречи в пути номера нет: игроку он не нужен (заголовок его тоже не называет) -->
+          <div class="flourish" aria-hidden="true"><span v-if="!roadPlayer">{{ paragraph.n }}</span></div>
         </div>
       </div>
     </div>
