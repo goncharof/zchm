@@ -281,6 +281,15 @@ table.list { width: 100%; border-collapse: collapse; font-size: .9rem; }
 table.list th, table.list td { text-align: left; padding: .45rem .4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.list th { color: var(--faint); font-weight: 600; font-size: .74rem; text-transform: uppercase; letter-spacing: .07em; border-bottom-color: var(--line-2); }
 table.list tr:last-child td { border-bottom: none; }
+/* заклинания: у всех уровней колонки одной ширины (иначе каждая таблица считает их по своему тексту, и они «прыгают») */
+@media (min-width: 641px) {
+  table.spells { table-layout: fixed; }
+  table.spells th:nth-child(1) { width: 16%; }
+  table.spells th:nth-child(2) { width: 11%; }
+  table.spells th:nth-child(3) { width: 12%; }
+  table.spells th:nth-child(4) { width: 7%; }
+  table.spells th:nth-child(5) { width: 11%; }
+}
 /* инвентарь: действия справа; на телефоне — строкой под названием, с переносом */
 td.inv-actions { text-align: right; white-space: nowrap; }
 /* название забирает всю ширину — кнопки прижаты к правому краю */
@@ -303,6 +312,9 @@ td.inv-actions button + button { margin-left: .3rem; }
 /* выпадающие списки не шире своей строки (длинные названия заклинаний и свитков) */
 .row > select { max-width: 100%; min-width: 0; }
 .spell-row > select:first-child { flex: 1 1 12rem; }
+/* число при заклинании (стрелы, мана) — с подписью, а не голым полем */
+.spell-row .spell-param { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); }
+.spell-row .spell-param input { width: 4.2rem; }
 
 /* ---------- бой: противники ---------- */
 .foe-hp { display: none; }

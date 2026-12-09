@@ -25,6 +25,8 @@ const entries = computed(() => {
     .filter((e) => (dup ? e.kind === 'bottle' : (e.kind === 'bottle' && !e.identified) || e.kind === 'scroll' || e.kind === 'artifact'))
     .map((e) => ({ uid: e.uid, label: `${h.name}: ${entryName(e, idx)}` })))
 })
+/** что означает число рядом с заклинанием: стрелы «Магической стрелы» или мана, которую маг вкладывает */
+const paramLabel = computed(() => (/стрел/.test(spell.value?.costFormula ?? '') ? 'стрел' : 'маны'))
 const problem = computed(() => (spell.value ? (scrollUid.value ? scrollProblem(props.hero, spell.value, idx) : canCast(props.hero, spell.value, idx, form.param)) : null))
 
 function cast() {
@@ -62,7 +64,7 @@ function cast() {
       <option value="">Предмет…</option>
       <option v-for="e in entries" :key="e.uid" :value="e.uid">{{ e.label }}</option>
     </select>
-    <input v-if="spell && needsParam(spell)" type="number" min="1" :max="Math.max(1, hero.mana)" v-model.number="form.param" class="small" style="width:4.2rem" :title="/стрел/.test(spell.costFormula ?? '') ? 'число стрел' : 'маны потратить'" />
+    <label v-if="spell && needsParam(spell)" class="small spell-param">{{ paramLabel }}<input type="number" min="1" :max="Math.max(1, hero.mana)" v-model.number="form.param" class="small" /></label>
     <button class="small primary" :disabled="!spell" @click="cast">Применить</button>
     <span v-if="spell" class="small muted" style="flex-basis:100%">{{ spell.target ? `Место действия: ${spell.target}. ` : '' }}{{ spell.description }}</span>
   </div>

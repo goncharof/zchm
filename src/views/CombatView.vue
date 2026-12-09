@@ -159,8 +159,8 @@ watch(() => log.value.length, (n) => {
   logSeen = n
 })
 const recentShown = computed(() => recent.value.slice(-LAST_SHOWN))
-/** выпавшие кубики из строки журнала: «к18 = 7», «к6 = 3» */
-const diceOf = (text: string) => [...text.matchAll(/к(\d+) = (\d+)/g)].slice(0, 2).map((m) => ({ sides: Number(m[1]), value: Number(m[2]) }))
+/** выпавшие кубики из строки журнала: «к18 = 7», «к6 = 3»; сумма нескольких кубиков («3к18 = 31») — не грань */
+const diceOf = (text: string) => [...text.matchAll(/(?<!\d)к(\d+) = (\d+)/g)].slice(0, 2).map((m) => ({ sides: Number(m[1]), value: Number(m[2]) }))
 const logBox = ref<HTMLElement | null>(null)
 function toLog() { void nextTick(() => logBox.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })) }
 function finish() {
@@ -270,7 +270,7 @@ function monsterState(m: NonNullable<typeof c.value>['monsters'][number]) {
               <div v-else class="bar" style="margin:.3rem 0" :class="{ danger: m.lives * 2 <= m.maxLives }"><i :style="{ width: pct(m.lives, m.maxLives) }" /></div>
               <div v-if="t.heads" class="small muted">головы {{ t.heads.alive }}/{{ t.heads.total }} · защ. {{ m.defense + m.defenseMod }}<template v-if="t.isTarget && headLabel(target)"> · бьём голову {{ headLabel(target) }}</template></div>
               <div v-else class="small muted foe-hp">♥ {{ Math.max(0, m.lives) }}/{{ m.maxLives }} · защ. {{ m.defense + m.defenseMod }}</div>
-              <div class="small muted foe-stats">жизни {{ Math.max(0, m.lives) }}/{{ m.maxLives }} · атаки {{ Array.isArray(m.attacks) ? m.attacks.join('-') : m.attacks === 'death' ? 'смерть' : m.attacks === 'magic' ? 'магия' : 'нет' }}<template v-if="m.courage !== null"> · храбрость {{ m.courage }}</template><template v-if="m.mana !== undefined"> · мана {{ m.mana }}</template>
+              <div class="small muted foe-stats">жизни {{ Math.max(0, m.lives) }}/{{ m.maxLives }} · атаки {{ attacksStr(m.attacks) }}<template v-if="m.courage !== null"> · храбрость {{ m.courage }}</template><template v-if="m.mana !== undefined"> · мана {{ m.mana }}</template>
                 <template v-if="m.extraAttacks?.length"> · {{ m.extraAttacks.map(e => EXTRA[e.kind] + ' ' + e.threshold).join(', ') }}</template>
                 <template v-if="m.spells?.length"> · заклинания: {{ m.spells.join(', ') }}</template>
               </div>

@@ -19,7 +19,7 @@ export const HAND_NAMES: Record<string, string> = { any: 'любая рука', 
 export function attacksStr(t?: number[] | string | null): string {
   if (!t) return '—'
   if (Array.isArray(t)) return t.join('-')
-  return t === 'death' ? 'смерть' : t
+  return t === 'death' ? 'смерть' : t === 'magic' ? 'магия' : t === 'none' ? 'нет' : t
 }
 
 export function casterName(c: string): string {

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { gameData } from '@/data'
 import type { EncounterSpec } from '@/engine/combat'
 import { onEscape } from '@/ui/escape'
+import { attacksStr } from '@/ui/format'
 
 const emit = defineEmits<{ start: [specs: EncounterSpec[]]; close: [] }>()
 const q = ref('')
@@ -32,7 +33,7 @@ onMounted(() => { if (!window.matchMedia?.('(pointer: coarse)').matches) search.
       <div class="pick-list">
         <div v-for="m in list" :key="m.id" class="pick-row" :class="{ picked: (picked[m.id] ?? 0) > 0 }">
           <div class="pick-name"><b>{{ m.name }}</b>
-            <div class="small muted">ур. {{ m.level }} · защ. {{ m.defense ?? '—' }} · ♥ {{ m.lives ?? '—' }} · атаки {{ Array.isArray(m.attacks) ? m.attacks.join('-') : m.attacks }}</div>
+            <div class="small muted">ур. {{ m.level }} · защ. {{ m.defense ?? '—' }} · ♥ {{ m.lives ?? '—' }} · атаки {{ attacksStr(m.attacks) }}</div>
           </div>
           <div class="pick-count">
             <button class="small" :aria-label="`Меньше: ${m.name}`" @click="add(m.id, -1)">−</button>

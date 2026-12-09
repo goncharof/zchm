@@ -4,7 +4,7 @@ import { arrowsLeft, createHero, gainXp, hasWard, heroWeapons } from '@/engine/c
 import { buy, equip } from '@/engine/inventory'
 import { seededRng, setRng } from '@/engine/dice'
 import { checkEnd, closeToMelee, entry, fightLog, heroAttack, heroFlee, monstersTurn, regrowHeads, startCombat, finishCombat } from '@/engine/combat'
-import { castSpell, resolveCost } from '@/engine/spells'
+import { castSpell, resolveCost, rollSpellDamage } from '@/engine/spells'
 import { addToInventory } from '@/engine/inventory'
 
 describe('бой', () => {
@@ -90,6 +90,16 @@ describe('бой', () => {
     expect(m.mana).toBe(m.maxMana - 3)
     const orc = idx.monster('ork')
     expect(res.xp).toBe(res.damage * (orc.points ?? 10))
+  })
+
+  it('урон заклинания в журнале записан как у оружия: «к6 = 4», кириллицей; сумма кубиков — с числом кубиков', () => {
+    // в данных формула «Магической стрелы» набрана латиницей — «1k6»
+    expect(idx.spell('mage-magicheskaya-strela').effect).toMatchObject({ type: 'damage', dice: '1k6' })
+    const one = { type: 'damage', dice: '1k6', targets: 'one' } as const
+    expect(rollSpellDamage(one, 1).detail).toMatch(/^к6 = [1-6]$/)
+    expect(rollSpellDamage({ ...one, dice: '3k18' }, 1).detail).toMatch(/^3к18 = \d+$/)
+    expect(rollSpellDamage({ ...one, dice: '3k6+8' }, 1).detail).toMatch(/^3к6\+8 = \d+$/)
+    expect(rollSpellDamage({ ...one, dice: '1k6 за 2 уровня мага' }, 6).detail).toMatch(/^к6 × 3 = [1-6]\+[1-6]\+[1-6]$/)
   })
 
   it('лечение жреца: 1 мана = 1 жизнь, 25 опыта за жизнь', () => {

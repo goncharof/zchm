@@ -182,7 +182,9 @@ export function rollSpellDamage(effect: Extract<SpellEffect, { type: 'damage' }>
     const rolls: number[] = []
     for (let i = 0; i < times; i++) rolls.push(rollFormula(dice).total)
     total = rolls.reduce((a, b) => a + b, 0)
-    detail = times > 1 ? `${dice} × ${times} = ${rolls.join('+')}` : `${dice}: ${rolls[0]}`
+    // в журнале кубик пишется как у удара оружием: «к6 = 4» (в данных формула может быть латиницей — «1k6»)
+    const shown = dice.replace(/k/g, 'к').replace(/^1(?=к\d+$)/, '')
+    detail = times > 1 ? `${shown} × ${times} = ${rolls.join('+')}` : `${shown} = ${rolls[0]}`
   } else {
     const n = parseInt(dice, 10) || 0
     total = n * times
