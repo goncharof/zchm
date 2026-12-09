@@ -72,6 +72,8 @@ describe('командные решения', () => {
     expect(open.voteLeft).toBeGreaterThan(0)
     expect(t.room.state.room ?? null).toBeNull()
     await until(() => t.room.state.room === 40)
+    // состояние комнаты на сервере уже сменилось, а правка сообщения в чате у клиента приходит следом
+    await until(() => !current(t.host.chat, t.enter().id).votes)
     expect(current(t.host.chat, t.enter().id).votes).toBeUndefined()
   })
 

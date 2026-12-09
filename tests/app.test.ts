@@ -45,7 +45,9 @@ describe('приложение монтируется и проходит по �
 
     await router.push('/map'); await flush()
     expect(html()).toContain('День 1')
-    await new Promise((r) => setTimeout(r, 50)); await flush()
+    // карта мира подгружается отдельным куском: ждём её, а не фиксированную паузу (на медленной машине её не хватает)
+    for (let i = 0; i < 200 && !store.world; i++) await flush()
+    await flush()
     expect(store.world).not.toBeNull()
     expect(html()).toContain('Золотой Город')
 
@@ -71,9 +73,9 @@ describe('приложение монтируется и проходит по �
     }
     expect(store.combat?.finished).toBeDefined()
     expect(html()).toMatch(/Победа|Отступление|Поражение/)
+    expect(html()).toContain('Итог боя')
     store.endCombat(); await flush()
 
-    expect(html()).toContain('Итог боя')
     await router.push('/bestiary'); await flush()
     expect(html()).toContain('Бестиарий')
     await router.push('/spells'); await flush()
