@@ -18,6 +18,7 @@ import { VOTE_MS, castVote, clearVotes, resolveVote as resolveVoteWith, voteComp
 
 import { GmDirector } from './gm/ai'
 import type { GmContext, GmDriver, GmEvent, GmFactory, GmInput } from './gm/types'
+import { travelEvent } from './gm/events'
 export type { GmContext, GmDriver, GmEvent, GmFactory, GmInput }
 
 export interface ServerOptions {
@@ -71,14 +72,7 @@ function gmEventFor(name: CommandName, room: Room, before: GameState, args: unkn
       text: `${hero?.name ?? 'Герой'} произносит «${spell.name}»${target ? ` (цель: ${target})` : ''}. По Книге заклинаний: «${spell.description}»`,
     }
   }
-  if (name === 'travelTo' && s.worldNodeId !== before.worldNodeId) {
-    const node = room.world?.nodes.find((n) => n.id === s.worldNodeId)
-    const encounters = s.pendingRoad.slice(before.pendingRoad.length)
-    const goal = s.journey ? room.world?.nodes.find((n) => n.id === s.journey)?.name : undefined
-    // встреча останавливает партию на клетке, где случилась: после неё путь можно продолжить с карты
-    const where = goal ? `Партия в пути (${node?.name ?? s.worldNodeId}), день ${s.day}; шли в «${goal}».` : `Партия прибыла: ${node?.name ?? s.worldNodeId}, день ${s.day}.`
-    return { type: 'travel', encounters, text: `${where}${encounters.length ? ` В пути случилась встреча из главы «Дорога»: ${encounters.map((n) => `§ ${n}`).join(', ')}.` : ' В пути ничего не случилось.'}` }
-  }
+  if (name === 'travelTo') return travelEvent(room, before)
   if (name === 'enterLocation' && s.locationId && s.locationId !== before.locationId) {
     return { type: 'enter', text: `Партия входит в локацию «${s.locationId}».` }
   }
