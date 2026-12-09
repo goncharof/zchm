@@ -817,6 +817,7 @@ export class GameSession {
     delete this.state.shopVisit
     const { state, log: entries } = startCombat(specs, idx, returnTo)
     if (at) state.bookPlace = at
+    state.before = Object.fromEntries(this.heroes.map((h) => [h.uid, { lives: h.lives, mana: h.mana, level: h.level }]))
     // второе действие воина 12 уровня — и в раунде дистанции
     grantRoundActions(state, this.heroes, idx)
     const owner = this.heroes.find((h) => !h.status.dead)?.uid ?? ''

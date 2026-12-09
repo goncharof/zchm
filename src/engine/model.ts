@@ -237,6 +237,8 @@ export interface CombatState {
   finished?: 'victory' | 'fled' | 'defeat'
   /** опыт, начисленный за бой (для сводки) */
   xpEarned: Record<string, number>
+  /** жизни, мана и уровень героев в начале боя — для итога боя («♥ 20 → 14», новый уровень); в старых сохранениях нет */
+  before?: Record<string, { lives: number; mana: number; level: number }>
 }
 
 export interface GameState {

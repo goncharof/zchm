@@ -73,6 +73,7 @@ describe('приложение монтируется и проходит по �
     expect(html()).toMatch(/Победа|Отступление|Поражение/)
     store.endCombat(); await flush()
 
+    expect(html()).toContain('Итог боя')
     await router.push('/bestiary'); await flush()
     expect(html()).toContain('Бестиарий')
     await router.push('/spells'); await flush()

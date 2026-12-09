@@ -268,6 +268,12 @@ a.hero-row:hover { text-decoration: none; }
 .hero-row-side .muted { font-weight: 500; }
 .hero-row .vitals { grid-column: 2 / -1; margin: 0; }
 .hero-row .vital { flex-basis: 110px; font-size: .78rem; }
+/* итог боя: под именем героя — жизни и мана «было → стало» */
+.fs-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr)); gap: 0 1.6rem; }
+.fs-rows .hero-row { border-bottom: none; border-top: 1px solid var(--line); border-radius: 0; }
+.hero-row .fs-line { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: .1rem .9rem; color: var(--ink); }
+.hero-row .fs-line .lost { color: var(--danger); }
+.hero-row-name .badge { margin-left: .45rem; font-weight: 600; color: var(--ink); }
 .hero-row .vital > span { min-width: 3.6rem; }
 .stat-table { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: .35rem .8rem; font-size: .9rem; }
 .stat-table b { color: var(--brass); font-weight: 650; }

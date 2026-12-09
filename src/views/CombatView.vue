@@ -124,6 +124,24 @@ function ammoText(w: ReturnType<typeof heroWeapons>[number]) {
 /** подсказка про клинки — одна на весь бой, а не под каждым героем */
 const bladesWait = computed(() => c.value?.phase === 'ranged' && store.heroes.some((h) => canAct(h) && heroWeapons(h, idx).some((w) => !weaponReady(w))))
 const result = computed(() => (c.value?.finished === 'victory' ? 'Победа' : c.value?.finished === 'fled' ? 'Отступление' : 'Поражение'))
+/** итог оконченного боя: что он принёс и чего стоил каждому герою — опыт, жизни и мана «было → стало», новый уровень
+ *  (в журнале это разбросано по строкам ударов) */
+const summary = computed(() => {
+  const cb = c.value
+  if (!cb?.finished) return null
+  const rows = store.heroes.map((h) => {
+    const was = cb.before?.[h.uid]
+    return {
+      h,
+      xp: cb.xpEarned[h.uid] ?? 0,
+      was,
+      levelUp: !!was && h.level > was.level,
+      state: h.status.dead ? 'погиб' : cb.escaped.includes(h.uid) ? 'сбежал' : h.status.unconscious ? 'без сознания' : h.status.petrified ? 'окаменел' : '',
+    }
+  })
+  const down = foeTiles.value.filter((t) => t.down)
+  return { rows, foes: foeTiles.value.length, killed: down.filter((t) => t.m.dead).length, gone: down.filter((t) => !t.m.dead).length, xp: rows.reduce((a, r) => a + r.xp, 0) }
+})
 // запасные действия боя (автоход, «Закончить ход», «Добавить монстров», «Прервать») — под кнопкой «Ещё»
 const extraOpen = ref(false)
 /** журнал под боем — только этот бой, а не вся игра с покупками и переходами */
@@ -202,6 +220,22 @@ function monsterState(m: NonNullable<typeof c.value>['monsters'][number]) {
       <p v-if="bladesWait" class="cb-hint">Клинки — после «Сойтись вплотную»; на дистанции стреляют, метают и колдуют.</p>
     </div>
     <MonsterPicker v-if="picker && !c.finished" @close="picker = false" @start="(s) => { picker = false; store.addMonstersToCombat(s) }" />
+
+    <div v-if="summary" class="card tight fight-sum">
+      <h3>Итог боя</h3>
+      <p class="small muted">{{ roundsWord(c.round) }} · повержено {{ summary.killed }} из {{ summary.foes }}<template v-if="summary.gone"> · выбыло {{ summary.gone }}</template> · опыт партии: {{ summary.xp }}</p>
+      <div class="fs-rows">
+      <div v-for="r in summary.rows" :key="r.h.uid" class="hero-row" :class="{ 'hero-down': r.h.status.dead }">
+        <img :src="classArt(r.h.classId)" alt="" class="portrait small-portrait" />
+        <div class="hero-row-name">{{ r.h.name }}<span v-if="r.state">{{ r.state }}</span><span v-if="r.levelUp" class="badge accent">{{ r.h.level }} уровень</span></div>
+        <div class="hero-row-side" :class="{ muted: !r.xp }">{{ r.xp ? `+${r.xp} опыта` : 'без опыта' }}</div>
+        <div class="fs-line small">
+          <span :class="{ lost: r.was && r.h.lives < r.was.lives }"><i class="ic-life">♥</i> <template v-if="r.was && r.was.lives !== r.h.lives">{{ r.was.lives }} → {{ r.h.lives }}</template><template v-else>{{ r.h.lives }}/{{ r.h.maxLives }}<span v-if="r.was" class="muted"> без потерь</span></template></span>
+          <span v-if="r.h.maxMana"><i class="ic-mana">✦</i> <template v-if="r.was && r.was.mana !== r.h.mana">{{ r.was.mana }} → {{ r.h.mana }}</template><template v-else>{{ r.h.mana }}/{{ r.h.maxMana }}</template></span>
+        </div>
+      </div>
+      </div>
+    </div>
 
     <div v-if="c.finished === 'victory' && c.loot?.length" class="card tight">
       <h3>Трофеи</h3>
