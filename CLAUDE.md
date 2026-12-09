@@ -39,6 +39,7 @@ node tools/qa/saves.mjs [url] [outDir]      # при pnpm dev + pnpm server: с�
 tools/fetch_sources.sh   # скачать оцифрованную коробку (120 МБ) в source/pdf и создать tools/.venv
 pnpm data:bestiary  # source/pdf → src/data/bestiary.json + public/img/bestiary/*.jpg
 pnpm data:book      # → src/data/locations.json + public/img/locations/*.jpg
+pnpm data:thumbs    # public/img/bestiary/*.jpg → public/img/bestiary/thumb/*.jpg (уменьшенные копии для интерфейса; data:bestiary вызывает сам)
 tools/.venv/bin/python -I tools/mark_attacks.py   # пометить в tools/book/*.json этапы, где монстры нападают сами (hints.attack), затем pnpm data:book
 pnpm data:world     # → src/data/world.json + public/img/map/world.jpg
 pnpm data:rules     # → src/data/{classes,weapons,armor,items,artifacts,spells,rules}.json

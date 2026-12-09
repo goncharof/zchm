@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { gameData } from '@/data'
+import { thumb } from '@/ui/format'
 
 const base = import.meta.env.BASE_URL
 const progress = ref('')
@@ -8,6 +9,8 @@ const progress = ref('')
 async function cacheAll() {
   const urls = [
     ...gameData.bestiary.map((m) => base + m.image),
+    // уменьшенные копии: их показывают плитки Бестиария, бой и портреты героев
+    ...gameData.bestiary.map((m) => base + thumb(m.image)),
     ...gameData.locations.filter((l) => l.plan).map((l) => base + l.plan),
     base + 'img/map/world.jpg',
   ]

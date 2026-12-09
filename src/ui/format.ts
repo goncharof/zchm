@@ -44,8 +44,12 @@ const CLASS_ART: Record<string, string> = {
   mage: 'img/bestiary/belyy-mag.jpg',
   priest: 'img/bestiary/druid.jpg',
 }
+/** Уменьшенная копия рисунка из Бестиария (320 px, tools/build_thumbs.py): плитки, бой, портреты. Статья открывает полный */
+export function thumb(image: string): string {
+  return image.replace(/^img\/bestiary\//, 'img/bestiary/thumb/')
+}
 export function classArt(classId: string): string {
-  return import.meta.env.BASE_URL + (CLASS_ART[classId] ?? CLASS_ART.warrior)
+  return import.meta.env.BASE_URL + thumb(CLASS_ART[classId] ?? CLASS_ART.warrior)
 }
 
 /** Время сохранения: сегодня — «в 21:04», раньше — «18.11 в 21:04» */

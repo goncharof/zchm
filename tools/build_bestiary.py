@@ -141,3 +141,7 @@ for i in range(2, len(doc) - 1):  # skip cover (p1), credits (p2) and back page 
 with open(OUT_JSON, 'w', encoding='utf-8') as w:
     json.dump(monsters, w, ensure_ascii=False, indent=1)
 print(f"\n{len(monsters)} entries -> {OUT_JSON}")
+
+# уменьшенные копии рисунков — их показывает интерфейс (плитки Бестиария, бой, портреты героев)
+import runpy
+runpy.run_path(os.path.join(ROOT, 'tools', 'build_thumbs.py'), run_name='__main__')

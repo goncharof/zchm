@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "typecheck": "vue-tsc --noEmit",
     "data:bestiary": "tools/.venv/bin/python -I tools/build_bestiary.py",
+    "data:thumbs": "tools/.venv/bin/python -I tools/build_thumbs.py",
     "data:book": "tools/.venv/bin/python -I tools/build_book_of_life.py",
     "data:world": "tools/.venv/bin/python -I tools/build_world.py",
     "data:rules": "tools/.venv/bin/python -I tools/build_rules.py",

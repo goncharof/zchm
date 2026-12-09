@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { gameData } from '@/data'
 import type { Monster } from '@/types'
 import { onEscape } from '@/ui/escape'
-import { attacksStr } from '@/ui/format'
+import { attacksStr, thumb } from '@/ui/format'
 
 const q = ref('')
 const level = ref<'all' | 'npc' | '1-2' | '3-5' | '6-9' | '10-12'>('all')
@@ -41,7 +41,7 @@ const EXTRA: Record<string, string> = { petrify: 'окаменение', freeze:
   </div>
   <div class="grid" style="grid-template-columns: repeat(auto-fill, minmax(150px, 1fr))">
     <div v-for="m in list" :key="m.id" class="card tight" style="cursor:pointer" @click="open = m">
-      <img class="thumb" :src="base + m.image" :alt="m.name" loading="lazy" />
+      <img class="thumb" :src="base + thumb(m.image)" :alt="m.name" loading="lazy" />
       <div class="monster-name">{{ m.name }}</div>
       <div class="small muted" v-if="m.level !== undefined">ур. {{ m.level }} · защита {{ m.defense ?? '—' }} · жизни {{ m.lives ?? '—' }}</div>
       <div class="small muted" v-else>персонаж</div>

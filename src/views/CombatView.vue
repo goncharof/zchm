@@ -12,7 +12,7 @@ import { fleeTarget } from '@/engine/rules'
 import { roundsWord } from '@/engine/words'
 import { wardName } from '@/engine/spells'
 import { useGameStore } from '@/stores/game'
-import { classArt, pct } from '@/ui/format'
+import { attacksStr, classArt, pct, thumb } from '@/ui/format'
 import LogPanel from '@/components/LogPanel.vue'
 import MonsterPicker from '@/components/MonsterPicker.vue'
 import SpellCaster from '@/components/SpellCaster.vue'
@@ -228,7 +228,7 @@ function monsterState(m: NonNullable<typeof c.value>['monsters'][number]) {
         <div class="foes" :class="{ many: manyFoes }">
         <div v-for="t in foeTiles" :key="t.key" class="card tight foe" :class="{ 'hero-down': t.down, target: t.isTarget }" @click="pickTile(t)">
           <div class="monster-card" v-for="m in [t.m]" :key="m.uid">
-            <img v-if="idx.monsterById.get(m.monsterId)?.image" :src="base + idx.monsterById.get(m.monsterId)!.image" :alt="m.name" loading="lazy" />
+            <img v-if="idx.monsterById.get(m.monsterId)?.image" :src="base + thumb(idx.monsterById.get(m.monsterId)!.image)" :alt="m.name" loading="lazy" />
             <div v-else class="foe-ph" :title="m.name" aria-hidden="true">✦</div>
             <div>
               <div class="row between"><b :title="m.name">{{ t.heads ? foeName(m.name) : m.name }}<span v-if="t.isTarget" class="badge accent" style="margin-left:.4rem">цель{{ t.heads && headLabel(target) ? ` · голова ${headLabel(target)}` : '' }}</span></b><span class="small muted">ур. {{ m.level }} · защита {{ m.defense + m.defenseMod }}</span></div>

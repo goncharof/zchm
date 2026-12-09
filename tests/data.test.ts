@@ -1,3 +1,4 @@
+import { existsSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { gameData, idx } from '@/data'
 import { paragraphText } from '@/game/book'
@@ -5,9 +6,19 @@ import { allNodes } from '@/game/tree'
 import overrides from '../tools/book_overrides.json'
 import world from '@/data/world.json'
 import type { ParagraphHints, WorldMap } from '@/types'
+import { thumb } from '@/ui/format'
 
 /** Целостность сгенерированных данных: ловит поломки скриптов tools/*.py */
 describe('данные игры', () => {
+  it('у каждого рисунка Бестиария есть уменьшенная копия для плиток, боя и портретов (tools/build_thumbs.py)', () => {
+    for (const m of gameData.bestiary) {
+      expect(thumb(m.image), m.name).toBe(m.image.replace('img/bestiary/', 'img/bestiary/thumb/'))
+      expect(existsSync(`public/${m.image}`), m.image).toBe(true)
+      expect(existsSync(`public/${thumb(m.image)}`), thumb(m.image)).toBe(true)
+      expect(statSync(`public/${thumb(m.image)}`).size, thumb(m.image)).toBeLessThan(60_000)
+    }
+  })
+
   it('бестиарий: уникальные id, у бойцов есть уровень, защита и жизни', () => {
     const ids = gameData.bestiary.map((m) => m.id)
     expect(new Set(ids).size).toBe(ids.length)
