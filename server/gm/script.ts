@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { idx } from '@/data'
 import type { BookNode, ParagraphHints } from '@/types'
-import { allNodes, canFightHints, deadlyEffect, diceKey, effectLabel, findNode, gameLimit, gamesPlayed, hasResult, nodeFullText, nodeText, openChoices, playerText, openNodes, paragraphTree, parentOf, revealedBy, rollOf, stakeLabel } from '@/game/tree'
+import { allNodes, canFightHints, deadlyEffect, diceKey, effectLabel, findNode, gameLimit, gamesPlayed, hasResult, nodeFullText, nodeText, openChoices, playerText, openNodes, paragraphTree, parentOf, revealedBy, rollOf, stakeLabel, unresolved } from '@/game/tree'
 import type { Hero } from '@/engine/model'
 import { hasWard, isConscious } from '@/engine/character'
 import { UNDEAD } from '@/engine/combat'
@@ -14,39 +14,25 @@ import { GameError } from '@/game/session'
 import { plural } from '@/ui/format'
 import { reminders } from '@/game/referee'
 import { REL_GO, describeExits, isYard, lookAround, roomOf, type ExitView, type Rel } from '@/engine/plans'
+import { SERVICES, shortestRoute } from '@/engine/world'
 import { DEAD_AT } from '@/engine/rules'
 import type { ChatChoice, ChatMessage } from '@/net/protocol'
 import type { Room, ScriptAction } from '../rooms'
 import type { GmContext, GmEvent } from './types'
 import type { NarrateRequest, Narrator } from './narrator'
+import { travelEvent } from './events'
+import { bestiaryLine, enterFlavor, fightFlavor } from './flavor'
+import { ENTER, HEAL, HELLO, HELP, HELP_TEXT, LEAVE, LOOK, LOOK_QUESTION, ONWARD, REST, REST_TERMS, SHOP, SMALLTALK, TRAVEL, cellsWord, placesNamed, sameStem, servicesReply, stateAnswer, stems, vitalsReply, type SceneView } from './talk'
+
+export { stems } from './talk'
 
 export const SCRIPT_AUTHOR = 'Ведущий · сценарий'
 
-/** Короткие связки-атмосфера от ведущего (не текст книги): при первом входе в помещение локации и после боя. Выбор
- *  детерминированный (номер помещения и день), чтобы не трогать генератор случайностей */
-const FLAVOR: Record<string, string[]> = {
-  'zolotoy-gorod': ['Где-то вдали звенит колокол.', 'Под сапогами скрипит песок, нанесённый ветром с улиц.', 'Солнце играет на золочёных крышах.'],
-  'krepost-rytsarey': ['На стенах висят выцветшие знамёна.', 'Эхо шагов гулко отдаётся под сводами.', 'Пахнет железом и конским потом.'],
-  'zamok-chernogo-maga': ['Воздух здесь тяжёлый, факелы горят синим.', 'По спине пробегает холодок.', 'Тени на стенах шевелятся сами по себе.'],
-  'zamok-zhretsov': ['Пахнет ладаном и старым воском.', 'Из-за стен доносится глухое пение.', 'Витражи бросают на пол цветные пятна.'],
-  'mertvyy-gorod': ['Тишина такая, что слышно собственное сердце.', 'Ветер гонит по камням сухие листья.', 'Окна домов смотрят пустыми глазницами.'],
-  'krepost-korolya-nazgulov': ['Со стен капает ледяная вода.', 'Тени здесь длиннее, чем должны быть.', 'Факел едва разгоняет мрак.'],
-  'krepost-posledney-nadezhdy': ['Стены исцарапаны чьими-то когтями.', 'Сквозняк приносит запах гари.', 'Где-то наверху хлопает ставня.'],
-  'chernye-peschery': ['Капли воды звонко падают в темноту.', 'Своды теряются во мраке, факел выхватывает лишь камень.', 'Под ногами хрустит каменная крошка.'],
-  'runnoe-more': ['Волны бьют о камни, в воздухе соль и йод.', 'Над водой кричат чайки.', 'Доски скрипят под ногами.'],
-  'liholese': ['Ветви смыкаются над головой, солнца почти не видно.', 'В чаще трещат сучья.', 'Мох глушит шаги.'],
-  'drevnie-razvaliny': ['Из трещин в плитах пробивается трава.', 'Ветер свистит в проломах стен.', 'Резьба на колоннах стёрта временем.'],
-  'broshennyy-gorod': ['Двери домов распахнуты, внутри темно.', 'На площади ржавеет перевёрнутая телега.', 'Ветер хлопает оторванной вывеской.'],
-  'severnyy-fort': ['С севера тянет стужей.', 'На бойницах лежит снег.', 'Дыхание вырывается паром.'],
-  'upokoische': ['Между могил стелется туман.', 'Где-то воет волк.', 'Кресты покосились, надписи не прочесть.'],
-  'doroga': ['Дорога пылит под ногами.', 'Над полями кружат вороны.', 'Вдоль обочины тянутся старые межевые камни.'],
-}
-const FLAVOR_END: Record<'victory' | 'fled' | 'defeat', string[]> = {
-  victory: ['Пыль оседает, звон стали смолкает.', 'Герои переводят дух и оглядываются.', 'Тишина после схватки кажется оглушительной.'],
-  fled: ['Погоня отстаёт, дыхание понемногу выравнивается.', 'Крики за спиной стихают.', 'Лишь отбежав подальше, герои останавливаются.'],
-  defeat: ['Темнота смыкается над полем боя.', 'Последнее, что слышно, — торжествующий рёв.', 'Силы оставляют героев.'],
-}
-const flavor = (lines: string[] | undefined, seed: number) => (lines?.length ? lines[Math.abs(seed) % lines.length] : '')
+const LEAVE_OFFER: Offer = { label: '🚪 Покинуть локацию', action: { t: 'leave' } }
+/** Через сколько тишины в чате ведущий встречает вернувшихся напоминанием, на чём остановились */
+export const RECAP_AFTER_MS = 3 * 3_600_000
+/** Кнопки не из книги: выходы, «куда идти», «решение стола». В реплике они сверяются после вариантов книги */
+const GENERIC = new Set<ScriptAction['t']>(['room', 'next', 'check', 'die', 'decide', 'look', 'where', 'leave', 'enter', 'travel'])
 
 interface Offer {
   label: string
@@ -84,7 +70,9 @@ function wayTarget(views: ExitView[], text: string): { strong: boolean; found: E
   // существительное из подписи выхода: «двер», «площад», «переул» — по первым буквам слова
   const lower = text.toLowerCase()
   const named = views.filter((v) => v.what.split(' ').some((w) => w.length > 3 && !/^(перв|втор|трет|четв|пят|шест)/.test(w) && lower.includes(w.slice(0, Math.max(4, w.length - 2)))))
-  if (!rels.length && !(named.length && WAY_VERB.test(text))) return null
+  // «идём», «заходим» без направления: выход один — в него; несколько — пусть скажет словарь намерений («куда дальше»)
+  if (!rels.length && !named.length) return views.length === 1 && WAY_VERB.test(text) ? { strong: false, found: views } : null
+  if (!rels.length && !WAY_VERB.test(text)) return null
   let found = named.length ? named : views
   if (rels.length) {
     const wanted = rels.flat()
@@ -382,21 +370,8 @@ function senseReply(room: Room, nums: number[]): string {
   return lines.join('\n')
 }
 
-/** Служебные слова реплики, которые ничего не значат при сравнении с подписью кнопки */
-const STOP = new Set(['и', 'в', 'во', 'на', 'с', 'со', 'мы', 'я', 'к', 'ко', 'по', 'за', 'не', 'да', 'нет', 'его', 'их', 'ее', 'её', 'он', 'она', 'они', 'это', 'этот', 'эту', 'что', 'как', 'у', 'о', 'об', 'от', 'до', 'из', 'же', 'бы', 'ли', 'то', 'а', 'но', 'ну', 'вы', 'нас', 'нам', 'ему', 'ей', 'им', 'все', 'всё', 'тут', 'там', 'здесь', 'давай', 'давайте', 'хотим', 'хочу', 'пусть', 'если', 'сам', 'сами', 'свой', 'свою', 'герой', 'герои', 'партия', 'команда', 'ладно', 'ок', 'окей', 'хорошо', 'итак', 'тогда', 'ага', 'угу', 'хм', 'сначала', 'ещё', 'еще', 'тоже'])
-const ENDINGS = /(иями|ями|ами|ием|ого|его|ому|ему|ыми|ими|ешь|ете|ите|ают|яют|ует|уют|ать|ять|ить|еть|ала|яла|ила|ела|ись|ось|ие|ые|ой|ей|ий|ый|ая|яя|ое|ее|ую|юю|ом|ем|ам|ям|ах|ях|ов|ев|ью|ия|ть|ся|сь|а|я|у|ю|ы|и|е|о|й|ь)$/
-
-/** Основы слов реплики или подписи: строчные, без «ё», без служебных слов, с отрезанным окончанием (грубо, но для
- *  сравнения «освобождаем пленника» с «Если вы его освобождаете» хватает); числа остаются как есть */
-export function stems(text: string): string[] {
-  return text.toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/).filter((w) => w && !STOP.has(w)).map((w) => {
-    if (/^\d+$/.test(w) || w.length < 4) return w
-    const s = w.replace(ENDINGS, '')
-    return s.length >= 3 ? s : w
-  })
-}
-const sameStem = (a: string, b: string) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)))
-
+/** «Берём», «забираем», «поднимаем» */
+const TAKE = /бер[её]м|взять|забир|забра|забер|подбир|подним|хвата|бер[иу]/
 /** Слова реплики, по которым угадывается вид кнопки, когда подпись сформулирована иначе («деремся» → «⚔ Бой») */
 const INTENT: [RegExp, ScriptAction['t'][]][] = [
   [/дальш|ид[её]м|пошли|уход|выход|продолж|покида|дальн/, ['next']],
@@ -404,7 +379,7 @@ const INTENT: [RegExp, ScriptAction['t'][]][] = [
   [/бой|дер[её]мся|бь[её]м|напад|атак|сража|руби|убив|убь[её]м|убить|драться|дра[кч]/, ['fight', 'duel']],
   [/удач|испыта|пробу|попроб|рискн/, ['luck', 'check']],
   [/кост|сыгра|игра/, ['game']],
-  [/бер[её]м|взять|забир|забра|забер|подбир|подним|хвата|бер[иу]/, ['coins', 'bottle', 'artifact', 'item', 'scroll']],
+  [TAKE, ['coins', 'bottle', 'artifact', 'item', 'scroll']],
   [/монет|деньг|золот/, ['coins']],
   [/бутыл|флакон|зель/, ['bottle', 'buy']],
   [/артефакт/, ['artifact']],
@@ -419,10 +394,13 @@ const INTENT: [RegExp, ScriptAction['t'][]][] = [
 /** Какая из кнопок последнего сообщения ведущего подходит под реплику. Сравниваются основы слов реплики и подписи,
  *  сверх того — слова-намерения по виду действия. Одна лучшая — она; несколько равных — уточнение (список);
  *  ни одной — null */
+/** Виды действий, на которые указывают слова реплики */
+const intentKinds = (text: string) => new Set(INTENT.flatMap(([re, ks]) => (re.test(text.toLowerCase().replace(/ё/g, 'е')) ? ks : [])))
+
 export function matchChoice(text: string, choices: { id: string; label: string; action: ScriptAction }[]): { pick?: string; among?: string[] } | null {
   const ts = stems(text)
   if (!ts.length) return null
-  const kinds = new Set(INTENT.flatMap(([re, ks]) => (re.test(text.toLowerCase().replace(/ё/g, 'е')) ? ks : [])))
+  const kinds = intentKinds(text)
   const scored = choices.map((c) => {
     const ls = stems(c.label.replace(/^[▸⚔🎲🗝⏪👁👍👎]\s*/u, ''))
     const overlap = ls.filter((l) => ts.some((t) => sameStem(t, l))).length
@@ -534,7 +512,8 @@ export class ScriptedGm {
   private takeWay(room: Room, found: ExitView[], playerId?: string, agreed = false): void {
     if (found.length === 1 && room.state.locationId) { this.goRoom(room, found[0].to, playerId, agreed); return }
     const views = found.length ? found : exitsView(room)
-    this.say(room, `${found.length ? 'Уточните, куда именно.' : 'В ту сторону прохода нет.'} ${describeExits(views)}`, exitOffers(views))
+    // прохода нет — может быть, партия хочет наружу: кнопка «покинуть» рядом с выходами
+    this.say(room, `${found.length ? 'Уточните, куда именно.' : 'В ту сторону прохода нет.'} ${describeExits(views)}`, [...exitOffers(views), ...(found.length ? [] : [LEAVE_OFFER])])
   }
 
   /** Открыть параграф: открытые этапы (при первом входе — сцена) и их кнопки */
@@ -549,8 +528,8 @@ export class ScriptedGm {
       if (!why) s.placeIn(n)
       room.script = { ...room.script, locationId: loc.id, n: why ? room.script.n : null }
       const views = exitsView(room)
-      this.say(room, `${why ?? `${yard.kind[0].toUpperCase()}${yard.kind.slice(1)}.`} ${describeExits(views)}`, exitOffers(views))
-      if (!why) this.ctx.stateChanged(room)
+      const msg = this.say(room, `${why ?? `${yard.kind[0].toUpperCase()}${yard.kind.slice(1)}.`} ${describeExits(views)}`, exitOffers(views))
+      if (!why) { room.script = { ...room.script, scene: msg.id }; this.ctx.stateChanged(room) }
       return
     }
     const p = loc?.paragraphs.find((x) => x.n === n)
@@ -576,7 +555,12 @@ export class ScriptedGm {
     const nodes = openNodes(paragraphTree(p), `${loc.id}:${n}`, room.state.claimed)
     const msg = this.sayNodes(room, loc.id, n, [head], nodes, [], playerId, !before)
     // связка-атмосфера при первом входе: от рассказчика (модель), иначе запасная строка — не текст книги
-    if (!before) this.narrateInto(room, msg, { place: loc.id === 'doroga' ? `в пути, встреча § ${n}` : `${loc.name}, помещение ${n}`, event: 'enter', scene: nodes.map(nodeSay).join(' ') }, flavor(FLAVOR[loc.id], n + room.state.day))
+    // переход книги («летит в центр города») уже открыл другое помещение — сцена там
+    if (room.script.locationId === loc.id && room.script.n === n) room.script = { ...room.script, scene: msg.id }
+    if (!before) {
+      const kind = loc.id === 'doroga' ? undefined : roomOf(idx.planById.get(loc.id) ?? { id: '', entrances: [], rooms: [] }, n)?.kind
+      this.narrateInto(room, msg, { place: loc.id === 'doroga' ? `в пути, встреча § ${n}` : `${loc.name}, помещение ${n}`, event: 'enter', scene: nodes.map(nodeSay).join(' ') }, this.mood(room, enterFlavor(loc.id, kind, n + room.state.day, room.script.lastFlavor)))
+    }
     this.ctx.stateChanged(room)
   }
 
@@ -607,7 +591,8 @@ export class ScriptedGm {
     const open = new Set(tree ? openNodes(tree, P, claimed).map((x) => x.id) : [])
     // по книге монстры нападают сами: бой начнётся без кнопки (если другой бой не идёт)
     const ambush = this.ambushIn(room, P, nodes)
-    const fromNodes = fresh(room, nodes.flatMap((x) => nodeOffers(loc, n, x, claimed, open, room.state.heroes))).filter((o) => !(ambush && o.action.t === 'fight' && o.action.id === ambush.id))
+    const fighting = this.fighting(room)
+    const fromNodes = fresh(room, nodes.flatMap((x) => nodeOffers(loc, n, x, claimed, open, room.state.heroes))).filter((o) => !(ambush && o.action.t === 'fight' && o.action.id === ambush.id) && !(fighting && o.action.t === 'fight'))
     // куда дальше: по размеченному плану — выходы из помещения, иначе общая кнопка
     const views = loc !== 'doroga' && room.state.locationId === loc ? exitsView(room) : []
     offers.push(...fromNodes, ...(views.length ? exitOffers(views) : [{ label: 'Идти дальше', action: { t: 'next' } as ScriptAction }]))
@@ -639,20 +624,9 @@ export class ScriptedGm {
   /** События игры и реплики игроков */
   handle(room: Room, events: GmEvent[], texts: { author: string; text: string; playerId?: string }[]): void {
     for (const ev of events) {
-      if (ev.type === 'travel') {
-        const enc = ev.encounters ?? []
-        // встреча может повториться в другом походе — взятое на ней в прошлый раз снова доступно
-        if (enc.length) room.script.taken = (room.script.taken ?? []).filter((k) => !enc.some((n) => k.startsWith(`doroga:${n}:`)))
-        const inTown = !!room.world?.nodes.find((x) => x.id === room.state.worldNodeId)?.locationId
-        this.say(room, `${ev.text}${enc.length ? '' : inTown ? ' Куда дальше? Войдите в локацию с карты.' : ' Куда дальше? Выберите путь на карте.'}`)
-        for (const n of enc) this.presentParagraph(room, 'doroga', n)
-      } else if (ev.type === 'enter') {
-        const loc = room.state.locationId ? idx.locationById.get(room.state.locationId) : null
-        room.script = { ...room.script, locationId: loc?.id ?? null, n: null }
-        const views = exitsView(room)
-        if (views.length) this.say(room, `Вы входите: «${loc?.name ?? ''}». ${describeExits(views)}`, exitOffers(views))
-        else this.say(room, `Вы входите: «${loc?.name ?? ''}». Назовите номер помещения или нажмите его на плане.`)
-      } else if (ev.type === 'combatEnd') {
+      if (ev.type === 'travel') this.onTravel(room, ev)
+      else if (ev.type === 'enter') this.onEnter(room)
+      else if (ev.type === 'combatEnd') {
         // бой начат не кнопкой ведущего (экран боя) — итог относится к параграфу, где стоит партия, и открывает исходы корня
         const here = room.script.locationId && room.script.n != null ? { loc: room.script.locationId, n: room.script.n } : undefined
         const f: { loc: string; n: number; id?: string } | undefined = room.script.fight ?? here
@@ -666,7 +640,7 @@ export class ScriptedGm {
           if (f.id === undefined) room.session().bookMark(at, what)
           shownNodes = revealedBy(tree, `${f.loc}:${f.n}`, room.state.claimed ?? [], `${at}:${what}`)
         }
-        const mood = ev.outcome ? flavor(FLAVOR_END[ev.outcome], room.state.day + (f?.n ?? 0)) : ''
+        const mood = ev.outcome ? this.mood(room, fightFlavor(ev.outcome, room.state.day + (f?.n ?? 0), room.script.lastFlavor)) : ''
         const msg = f && shownNodes.length ? this.sayNodes(room, f.loc, f.n, [ev.text], shownNodes) : this.say(room, `${ev.text} Продолжайте: выберите вариант выше или назовите номер следующего помещения.`)
         if (ev.outcome) {
           const locName = f ? idx.locationById.get(f.loc)?.name ?? f.loc : ''
@@ -682,6 +656,7 @@ export class ScriptedGm {
       }
     }
     const unmatched: { author: string; text: string }[] = []
+    this.fightSaid = false
     for (const t of texts) this.handleText(room, t, unmatched)
     if (unmatched.length) this.tableDecision(room, unmatched)
     this.remind(room)
@@ -689,38 +664,262 @@ export class ScriptedGm {
     this.ctx.stateChanged(room)
   }
 
-  /** Одна реплика: разведка, «где мы» и вопрос — целиком; остальное по действиям («берём монеты и идём в 5»):
-   *  номер помещения, «осмотреться», подходящая кнопка; что не разобрано — в «решение стола» */
+  /** Партия прошла по карте: где она теперь; встречи из главы «Дорога» ведущий открывает сам */
+  private onTravel(room: Room, ev: GmEvent): void {
+    const enc = ev.encounters ?? []
+    // встреча может повториться в другом походе — взятое на ней в прошлый раз снова доступно
+    if (enc.length) room.script.taken = (room.script.taken ?? []).filter((k) => !enc.some((n) => k.startsWith(`doroga:${n}:`)))
+    // партия ушла с места прошлой сцены: «осмотреться» её больше не повторяет
+    room.script = { ...room.script, locationId: null, n: null, scene: undefined }
+    const here = room.world?.nodes.find((x) => x.id === room.state.worldNodeId)
+    const offers: Offer[] = !enc.length && here?.locationId ? [{ label: `🚪 Войти: ${here.name}`, action: { t: 'enter' } }] : []
+    this.say(room, `${ev.text}${enc.length ? '' : here?.locationId ? ' Куда дальше? Войдите в локацию или выберите путь на карте.' : ' Куда дальше? Выберите путь на карте.'}`, offers)
+    for (const n of enc) this.presentParagraph(room, 'doroga', n)
+  }
+
+  /** Партия вошла в локацию: что видно от входа */
+  private onEnter(room: Room): void {
+    const loc = room.state.locationId ? idx.locationById.get(room.state.locationId) : null
+    room.script = { ...room.script, locationId: loc?.id ?? null, n: null }
+    const views = exitsView(room)
+    const msg = views.length ? this.say(room, `Вы входите: «${loc?.name ?? ''}». ${describeExits(views)}`, exitOffers(views)) : this.say(room, `Вы входите: «${loc?.name ?? ''}». Назовите номер помещения или нажмите его на плане.`)
+    room.script = { ...room.script, scene: msg.id }
+  }
+
+  private fighting(room: Room): boolean {
+    return !!room.state.combat && !room.state.combat.finished
+  }
+
+  /** Параграф, в котором стоит партия: помещение своей локации или встреча в пути. Партия ушла (кнопкой на экране) — нет */
+  private here(room: Room): { loc: string; n: number } | null {
+    const { locationId: loc, n } = room.script
+    if (!loc || n == null) return null
+    return loc === 'doroga' ? (room.state.locationId ? null : { loc, n }) : room.state.locationId === loc ? { loc, n } : null
+  }
+
+  /** Встреча в пути не отпускает партию, пока в ней есть обязательное: нападение, бросок по списку, последствия,
+   *  опасная проверка удачи (src/game/tree.ts, unresolved) — как на экране встречи */
+  private roadHold(room: Room): string | null {
+    if (this.fighting(room)) return 'Сначала закончите бой.'
+    const at = this.here(room)
+    const tree = at?.loc === 'doroga' ? treeAt('doroga', at.n) : undefined
+    const what = at && tree ? unresolved(tree, `doroga:${at.n}`, room.state.claimed ?? []) : null
+    return what === 'fight' ? 'На партию нападают — сначала бой.' : what === 'dice' ? 'Сначала бросьте кубик по списку.' : what === 'effects' ? 'Сначала примите последствия.' : what === 'luck' ? 'Сначала проверьте удачу.' : null
+  }
+
+  /** Запомнить связку-атмосферу: следующая не повторит её */
+  private mood(room: Room, line: string): string {
+    if (line) room.script = { ...room.script, lastFlavor: line }
+    return line
+  }
+
+  /** Кто перед партией: противники идущего боя или видимые противники и персонажи сцены (засады за выбором не называем) */
+  private sceneView(room: Room): SceneView | null {
+    const combat = room.state.combat
+    if (combat && !combat.finished) {
+      const count = new Map<string, number>()
+      for (const m of combat.monsters) if (!m.dead && !m.fled && idx.monsterById.has(m.monsterId)) count.set(m.monsterId, (count.get(m.monsterId) ?? 0) + 1)
+      return { foes: [...count].map(([id, n]) => ({ id, count: n })), npcs: [], fighting: true }
+    }
+    const at = this.here(room)
+    if (!at) return null
+    const f = foesAt(at.loc, at.n, room.state.claimed ?? [])
+    return { foes: f.visible.map((x) => ({ id: x.id, count: x.count })), npcs: f.npcs.map((id) => idx.monsterById.get(id)?.name ?? id), fighting: false }
+  }
+
+  /** Идёт бой: ходы делаются на экране боя, реплика о них ничего не меняет */
+  private fightReply(room: Room): string {
+    const c = room.state.combat!
+    const foes = c.monsters.filter((m) => !m.dead && !m.fled).map((m) => m.name)
+    const waiting = room.state.heroes.filter((h) => isConscious(h) && !c.acted.includes(h.uid) && !c.escaped.includes(h.uid)).map((h) => h.name)
+    const turn = c.turn === 'heroes' ? `ход героев${waiting.length ? ` — ещё не ходили: ${waiting.join(', ')}` : ''}` : 'ход монстров'
+    return `Идёт бой, раунд ${c.round}, ${turn}. Противники: ${foes.join(', ') || '—'}. Удары, заклинания и бегство — на экране «Бой»; здесь я отвечу на вопросы («кто здесь», «как герои»).`
+  }
+
+  /** Приветствие и помощь: что умеет ведущий и где сейчас партия */
+  private helpReply(room: Room, hello: boolean): string {
+    const where = room.state.heroes.length ? this.whereReply(room).split('\n')[0] : 'Партия ещё не собрана: героев выбирают на экране «Партия».'
+    return `${hello ? 'Приветствую, искатели приключений! ' : ''}${HELP_TEXT}\n\n${where}`
+  }
+
+  /** Одна реплика: разведка, приветствие, помощь, «где мы» и вопрос — целиком; остальное по действиям («берём монеты и
+   *  идём в 5»). Что не разобрано — в «решение стола» */
   private handleText(room: Room, t: { author: string; text: string; playerId?: string }, unmatched: { author: string; text: string }[]): void {
     // разведка заклинанием ждёт номера помещений: «зло 7, 12», «разведка 5»
     const sense = room.script.sense && t.text.match(/^\s*(?:зло|чу[юя]|чувств\S*|разведк\S*|тень|душ\S*)(?![а-яё])[^\d]*(\d[\d\s,и]*)/i)
     if (sense) { this.say(room, senseReply(room, [...new Set(sense[1].match(/\d+/g)!.map(Number))])); return }
-    if (WHERE.test(t.text)) { this.say(room, this.whereReply(room)); return }
-    if (QUESTION.test(t.text)) { this.say(room, this.answerFromScene(room, t.text)); return }
+    const text = t.text.trim()
+    // «спасибо», «ого» — ни действия, ни вопроса: ведущий не отвечает
+    if (SMALLTALK.test(text)) return
+    const hello = HELLO.test(text) && stems(text.replace(HELLO, '')).length <= 1
+    if (hello || HELP.test(text)) { this.understood(room); this.say(room, this.helpReply(room, hello)); return }
+    if (WHERE.test(text)) { this.understood(room); this.say(room, this.whereReply(room)); return }
+    if (QUESTION.test(text)) { this.understood(room); this.answer(room, text, t.playerId); return }
     // в режиме «когда все готовы» реплики приходят ведущему, когда готовы все: ход уже согласован командой
     const agreed = room.turnMode === 'ready'
-    for (const clause of clauses(t.text)) {
-      // «Ладно», «ну» — междометия без действия
-      if (!stems(clause).length) continue
-      const num = roomNumber(clause)
-      // «идём направо», «в дверь налево» — выход по плану локации; без названного направления — после словаря намерений
-      const way = num === null && room.state.locationId ? wayTarget(exitsView(room), clause) : null
-      if (way?.strong) { this.takeWay(room, way.found, t.playerId, agreed); continue }
-      if (num !== null && room.state.locationId) this.goRoom(room, num, t.playerId, agreed)
-      // в пути — только встречи, которые выпали партии
-      else if (num !== null && room.state.pendingRoad.includes(num)) this.presentParagraph(room, 'doroga', num, t.playerId)
-      else if (num !== null) this.say(room, room.state.pendingRoad.length ? `Встречи в пути: ${room.state.pendingRoad.map((x) => `§ ${x}`).join(', ')}.` : 'Сначала войдите в локацию с карты, потом назовите номер помещения.')
-      else if (this.freeReply(room, clause, t.playerId)) continue
-      else if (way) this.takeWay(room, way.found, t.playerId, agreed)
+    const wasFighting = this.fighting(room)
+    for (const clause of clauses(text)) {
+      // «Ладно», «ну», «привет» перед делом — междометия без действия
+      if (!stems(clause).length || (HELLO.test(clause) && stems(clause.replace(HELLO, '')).length <= 1)) continue
+      // идёт бой: ходы — на экране боя (номер своего помещения по-прежнему перечитывает сцену). Одного ответа на все
+      // реплики хода достаточно; бой, начатый этой же репликой («деремся и идём дальше»), уже объявлен — остальное потом
+      const own = roomNumber(clause)
+      if (this.fighting(room) && !(own !== null && own === room.state.room)) {
+        if (wasFighting && !this.fightSaid) {
+          // подряд — коротко: всё сказано реплику назад
+          const again = /^(?:Идёт бой|Бой ещё идёт)/.test([...room.chat].reverse().find((m) => m.from === 'gm')?.text ?? '')
+          this.say(room, again ? 'Бой ещё идёт — ходы на экране «Бой».' : this.fightReply(room))
+          this.fightSaid = true
+        }
+        this.understood(room)
+        return
+      }
+      if (this.handleClause(room, clause, t.playerId, agreed)) this.understood(room)
       else unmatched.push({ author: t.author, text: clause })
     }
   }
+  /** в этом ходе ведущий уже сказал, что идёт бой */
+  private fightSaid = false
 
-  /** Кнопки последнего сообщения ведущего, которые ещё не нажаты */
+  /** Одно действие реплики. Порядок — от точного к общему: номер и названное направление; вариант книги; выход из
+   *  локации и путь по карте; отдых, лавка, лечение; «осмотреться»; выходы и «решение стола» по словам; «идём дальше» */
+  private handleClause(room: Room, clause: string, playerId: string | undefined, agreed: boolean): boolean {
+    const s = room.state
+    const num = roomNumber(clause)
+    // «идём направо», «в дверь налево» — выход по плану локации; без названного направления — после вариантов книги
+    const way = num === null && s.locationId ? wayTarget(exitsView(room), clause) : null
+    if (way?.strong) { this.takeWay(room, way.found, playerId, agreed); return true }
+    if (num !== null && s.locationId) { this.goRoom(room, num, playerId, agreed); return true }
+    // в пути — только встречи, которые выпали партии
+    if (num !== null && s.pendingRoad.includes(num)) { this.presentParagraph(room, 'doroga', num, playerId); return true }
+    if (num !== null) { this.say(room, s.pendingRoad.length ? `Встречи в пути: ${s.pendingRoad.map((x) => `§ ${x}`).join(', ')}.` : 'Сначала войдите в локацию с карты, потом назовите номер помещения.'); return true }
+    // вариант книги, названный словами: «освобождаем пленника», «деремся», «берём монеты»
+    if (this.pressByWords(room, clause, playerId, true)) return true
+    // «назад», «налево» на карте: стороны света там выбирают дорогой, а не словом
+    if (!s.locationId && WAY_WORDS.some(([re]) => re.test(clause)) && !placesNamed(clause, s, room.world ?? { image: '', width: 0, height: 0, nodes: [], edges: [] }).found.length) { this.act(room, playerId, { t: 'next' }); return true }
+    if (s.locationId && LEAVE.test(clause)) { this.propose(room, playerId, agreed, LEAVE_OFFER, 'предлагает покинуть локацию'); return true }
+    if (this.placeByWords(room, clause, playerId, agreed)) return true
+    if (REST.test(clause)) { this.restReply(room); return true }
+    if (SHOP.test(clause)) { this.say(room, servicesReply(s, room.world)); return true }
+    if (HEAL.test(clause)) { this.say(room, this.healReply(room)); return true }
+    if (LOOK.test(clause)) { this.look(room, playerId); return true }
+    // выходы и кнопки «решения стола» по словам
+    if (this.pressByWords(room, clause, playerId, false)) return true
+    if (way) { this.takeWay(room, way.found, playerId, agreed); return true }
+    const node = room.world?.nodes.find((x) => x.id === s.worldNodeId)
+    if (!s.locationId && node?.locationId && ENTER.test(clause)) { this.propose(room, playerId, agreed, { label: `🚪 Войти: ${node.name}`, action: { t: 'enter' } }, `предлагает войти: ${node.name}`); return true }
+    if (!s.locationId && room.world && TRAVEL.test(clause) && /(^|\s)(?:в|во|к|ко|на|до)\s+\S/i.test(clause)) {
+      const known = placesNamed(clause, s, room.world).known.filter((x) => x.id !== s.worldNodeId)
+      this.say(room, `Такого места на вашей карте нет.${known.length ? ` Известные места: ${known.map((x) => x.name).join(', ')}.` : ''} Остановиться можно и на кресте дороги — на экране «Карта».`)
+      return true
+    }
+    // «идём дальше», «пошли» без названного выхода — ведущий называет, куда можно идти
+    if (ONWARD.test(clause)) { this.act(room, playerId, { t: 'next' }); return true }
+    // «деремся», «берём» — а книга здесь не предлагает ни боя, ни находки: так и сказать, без кубиков
+    const kinds = intentKinds(clause)
+    if (kinds.has('fight')) { this.say(room, this.sceneView(room)?.foes.length ? 'Бой начинается кнопкой «Бой» под сценой.' : 'Драться здесь не с кем: противников не видно.'); return true }
+    if (TAKE.test(clause.toLowerCase().replace(/ё/g, 'е'))) { this.say(room, 'Взять здесь нечего: книга ничего не предлагает.'); return true }
+    return false
+  }
+
+  /** Реплику поняли: счёт непонятых подряд обнуляется */
+  private understood(room: Room): void {
+    if (room.script.misses) room.script = { ...room.script, misses: 0 }
+  }
+
+  /** Выполнить действие и сказать, если оно не удалось (идёт бой, не хватает монет) */
+  private act(room: Room, playerId: string | undefined, a: ScriptAction): void {
+    try { this.apply(room, playerId ?? '', a) } catch (e) {
+      if (!(e instanceof GameError) && !(e instanceof Error && e.name === 'GameError')) throw e
+      this.say(room, (e as Error).message)
+    }
+    this.ctx.stateChanged(room)
+  }
+
+  /** Решение за всю партию, названное словами (покинуть локацию, отправиться в путь): один за столом или ход уже
+   *  согласован — выполняется сразу; иначе это предложение команде — кнопка и голос за неё (server/votes.ts) */
+  private propose(room: Room, playerId: string | undefined, agreed: boolean, offer: Offer, what: string): void {
+    if (agreed || !playerId || !this.ctx.voting(room)) { this.act(room, playerId, offer.action); return }
+    const msg = this.say(room, `${room.players.get(playerId)?.name ?? 'Игрок'} ${what}.`, [offer])
+    this.ctx.vote(room, playerId, msg.id, msg.choices![0].id)
+  }
+
+  /** Место на карте, названное словами: «идём в Северный Форт» — в путь, «заходим в Золотой Город» — войти.
+   *  Из локации к другому месту — сначала выйти */
+  private placeByWords(room: Room, clause: string, playerId: string | undefined, agreed: boolean): boolean {
+    const s = room.state
+    if (!room.world) return false
+    const { found } = placesNamed(clause, s, room.world)
+    if (!found.length) return false
+    if (s.locationId) {
+      const loc = idx.locationById.get(s.locationId)
+      if (!TRAVEL.test(clause) || found.every((f) => f.node.locationId === s.locationId)) return false
+      this.say(room, `Сначала покиньте локацию «${loc?.name ?? ''}» — тогда и в путь.`, [LEAVE_OFFER])
+      return true
+    }
+    const offer = (f: (typeof found)[number]): Offer => (f.node.id === s.worldNodeId
+      ? { label: `🚪 Войти: ${f.node.name}`, action: { t: 'enter' } }
+      : { label: `🧭 В путь: ${f.node.name} (${cellsWord(f.cells)})`, action: { t: 'travel', to: f.node.id } })
+    if (found.length > 1) { this.say(room, 'Уточните, куда именно:', found.map(offer)); return true }
+    const f = found[0]
+    this.propose(room, playerId, agreed, offer(f), f.node.id === s.worldNodeId ? `предлагает войти: ${f.node.name}` : `предлагает отправиться в путь: ${f.node.name}, ${cellsWord(f.cells)}`)
+    return true
+  }
+
+  /** «Отдыхаем», «в трактир»: где есть трактир — кнопка суток отдыха с ценой; где нет — куда за ним идти */
+  private restReply(room: Room): void {
+    const s = room.state
+    const here = s.locationId
+    if (here && (SERVICES[here] ?? []).includes('tavern')) {
+      this.say(room, `В трактире можно отдохнуть: ${REST_TERMS}. На несколько суток — на экране «Лавка», вкладка «Трактир».`, [{ label: 'Отдохнуть сутки', action: { t: 'rest' } }])
+    } else {
+      const where = servicesReply(s, room.world)
+      this.say(room, where.includes(REST_TERMS) ? where : `${where} Отдыхают в трактире: ${REST_TERMS}.`)
+    }
+  }
+
+  /** «Лечимся»: кто из героев умеет лечить и чем ещё восстановить жизни */
+  private healReply(room: Room): string {
+    const healers = room.state.heroes.filter((h) => isConscious(h) && h.spellbook.some((id) => idx.spell(id).effect.type === 'heal'))
+    const who = healers.length ? `Лечить умеет: ${healers.map((h) => `${h.name} (мана ${h.mana}/${h.maxMana})`).join(', ')} — заклинание в листе героя на экране «Партия».` : 'Лечащих заклинаний в партии нет.'
+    return `${who} Ещё жизни возвращают отдых в трактире (${REST_TERMS}) и целебные бутылки.`
+  }
+
+  /** «Осмотреться»: сцена заново; у входа и во дворе — выходы; на карте — где партия */
+  private look(room: Room, playerId?: string): void {
+    const at = this.here(room)
+    if (at) { this.presentParagraph(room, at.loc, at.n, playerId); return }
+    const loc = room.state.locationId ? idx.locationById.get(room.state.locationId) : null
+    const views = exitsView(room)
+    if (loc && views.length) this.say(room, `${room.state.room == null ? `Вы у входа в локацию «${loc.name}».` : 'Вы на перепутье.'} ${describeExits(views)}`, exitOffers(views))
+    else this.say(room, this.whereReply(room))
+  }
+
+  /** Вопрос: что перед партией — сцена заново; о героях, монетах, лавке, монстре — из состояния игры; иначе — из текста сцены */
+  private answer(room: Room, question: string, playerId?: string): void {
+    if (LOOK_QUESTION.test(question) && !this.fighting(room)) { this.look(room, playerId); return }
+    const known = stateAnswer(question, room.state, room.world, this.sceneView(room))
+    this.say(room, known ?? this.answerFromScene(room, question))
+  }
+
+  /** Кнопки текущей сцены, которые ещё не нажаты: от сообщения, открывшего сцену, до последнего (новые — первыми).
+   *  Одно и то же действие в нескольких сообщениях (выход назван снова) — одна, самая новая кнопка */
   private openChoices(room: Room): { msg: ChatMessage; id: string; label: string; action: ScriptAction }[] {
-    const msg = [...room.chat].reverse().find((m) => m.from === 'gm' && m.choices?.some((c) => !m.used?.includes(c.id) && room.choiceActions[c.id]))
-    if (!msg) return []
-    return msg.choices!.filter((c) => !msg.used?.includes(c.id) && room.choiceActions[c.id]).map((c) => ({ msg, id: c.id, label: c.label, action: room.choiceActions[c.id].action }))
+    const gm = room.chat.filter((m) => m.from === 'gm' && m.choices?.length)
+    const start = room.script.scene ? gm.findIndex((m) => m.id === room.script.scene) : -1
+    const live = (m: ChatMessage) => m.choices!.filter((c) => !m.used?.includes(c.id) && room.choiceActions[c.id])
+    // сцена не отмечена (старое сохранение) или её сообщение уже вытеснено из чата — последнее сообщение с кнопками
+    const pool = start >= 0 ? gm.slice(start).reverse() : gm.reverse().filter((m) => live(m).length).slice(0, 1)
+    const seen = new Set<string>()
+    const out: { msg: ChatMessage; id: string; label: string; action: ScriptAction }[] = []
+    for (const msg of pool) for (const c of live(msg)) {
+      const action = room.choiceActions[c.id].action
+      const key = JSON.stringify(action)
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ msg, id: c.id, label: c.label, action })
+    }
+    return out
   }
 
   /** Где партия и что здесь не доделано: непройденные помещения, невыбранные варианты, незаконченный бой, состояние героев */
@@ -754,6 +953,20 @@ export class ScriptedGm {
     return lines.join('\n')
   }
 
+  /** Вернулись за стол после перерыва: на чём остановились. Раз в RECAP_AFTER_MS, когда партия уже в игре */
+  recap(room: Room, now = Date.now()): void {
+    if (room.gm !== 'script' || !room.state.heroes.length) return
+    const last = room.chat.at(-1)?.t ?? 0
+    if (!last || now - last < RECAP_AFTER_MS || now - (room.script.recapAt ?? 0) < RECAP_AFTER_MS) return
+    room.script = { ...room.script, recapAt: now }
+    const hours = Math.floor((now - last) / 3_600_000)
+    const ago = hours >= 48 ? `${Math.floor(hours / 24)} ${plural(Math.floor(hours / 24), 'день', 'дня', 'дней')}` : `${hours} ${plural(hours, 'час', 'часа', 'часов')}`
+    const at = this.here(room)
+    const offers: Offer[] = [...(at ? [{ label: '👁 Осмотреться', action: { t: 'look' } as ScriptAction }] : []), { label: '🧭 Где мы', action: { t: 'where' } }]
+    this.say(room, `С возвращением! Прошло ${ago}. На чём остановились:\n${this.whereReply(room)}\n${vitalsReply(room.state.heroes)}`, offers)
+    this.ctx.persist(room)
+  }
+
   /** Напоминания-рефери (src/game/referee.ts) */
   private reminders(room: Room): string[] {
     return reminders(room.state)
@@ -771,27 +984,21 @@ export class ScriptedGm {
 
   /** Ответ на вопрос по сцене: фразы открытых этапов, в которых есть слова вопроса; иначе — честное «в книге нет» */
   private answerFromScene(room: Room, question: string): string {
-    const loc = room.script.locationId
-    const n = room.script.n
-    if (!loc || n == null) return 'Партия не в помещении: назовите номер на плане или выберите путь на карте.'
-    const tree = treeAt(loc, n)
+    const at = this.here(room)
+    if (!at) return 'Об этом мне сказать нечего: партия не в помещении. Напишите «где мы» или «помощь».'
+    const tree = treeAt(at.loc, at.n)
     const qs = stems(question.replace(/\?/g, ' ')).filter((w) => !QUESTION_WORDS.has(w))
-    const sentences = (tree ? openNodes(tree, `${loc}:${n}`, room.state.claimed ?? []) : []).flatMap((x) => shown(nodeText(x)).split(/(?<=[.!?…])\s+/)).filter((x) => x.trim())
+    const sentences = (tree ? openNodes(tree, `${at.loc}:${at.n}`, room.state.claimed ?? []) : []).flatMap((x) => shown(nodeText(x)).split(/(?<=[.!?…])\s+/)).filter((x) => x.trim())
     const scored = sentences.map((sent) => ({ sent, score: stems(sent).filter((l) => qs.some((q) => sameStem(q, l))).length })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score)
-    if (!scored.length) return 'В книге об этом ничего нет — решайте по смыслу или спросите иначе.'
+    if (!scored.length) return 'В книге об этом ничего нет — решайте по смыслу или спросите иначе («помощь» — о чём можно спросить).'
     return `По книге: «${scored.slice(0, 2).map((x) => x.sent.trim()).join(' ')}»`
   }
 
-  /** Свободная реплика: «где мы» — сводка, «осмотреться» — сцена заново, вопрос — ответ по тексту сцены; иначе подходящая
-   *  кнопка нажимается от имени игрока (в режиме «когда все готовы» — голос за неё). Несколько подходящих — уточнение.
-   *  Ничего не подошло — false */
-  private freeReply(room: Room, text: string, playerId?: string): boolean {
-    const loc = room.script.locationId
-    if (/осмотр|огляд|смотр|обыск|ищем|ищу|поищ|разгляд|изуча/i.test(text) && loc && room.script.n != null) {
-      this.presentParagraph(room, loc, room.script.n, playerId)
-      return true
-    }
-    const choices = this.openChoices(room)
+  /** Кнопка сцены, названная словами, нажимается от имени игрока (в режиме «когда все готовы» — голос за неё).
+   *  Несколько подходящих — уточнение. book — только варианты книги (бой, находки, выбор), без выходов и «решения стола»:
+   *  они сверяются позже, после слов «выходим из города» и «идём в …». Ничего не подошло — false */
+  private pressByWords(room: Room, text: string, playerId: string | undefined, book: boolean): boolean {
+    const choices = this.openChoices(room).filter((c) => GENERIC.has(c.action.t) !== book)
     const m = matchChoice(text, choices)
     if (!m) return false
     if (m.among) {
@@ -806,18 +1013,31 @@ export class ScriptedGm {
     return true
   }
 
-  /** Действия, которых в книге нет, решает стол: проверка удачи, кубик, да или нет — как у живого ведущего */
+  /** Действия, которых в книге нет, решает стол: проверка удачи, кубик, да или нет — как у живого ведущего. Сначала —
+   *  то, что книга здесь предлагает (её варианты и «куда идти»), потом кубики. Подсказка звучит один раз: на вторую
+   *  непонятую реплику подряд ведущий отвечает короче */
   private tableDecision(room: Room, texts: { author: string; text: string }[]): void {
     const what = texts.map((t) => `${t.author}: «${t.text.slice(0, 120)}»`).join('; ')
+    const misses = (room.script.misses ?? 0) + 1
+    room.script = { ...room.script, misses }
+    const at = this.here(room)
+    const tree = at ? treeAt(at.loc, at.n) : undefined
+    const claimed = room.state.claimed ?? []
+    const open = at && tree ? openNodes(tree, `${at.loc}:${at.n}`, claimed) : []
+    // варианты книги в этой сцене (без боя, который уже идёт или кончен, — его кнопки nodeOffers не даёт)
+    const book = at ? fresh(room, open.flatMap((x) => nodeOffers(at.loc, at.n, x, claimed, new Set(open.map((o) => o.id)), room.state.heroes))).slice(0, 4) : []
     const offers: Offer[] = [
+      ...book,
+      room.state.locationId ? { label: '🚪 Куда идти', action: { t: 'next' } } : { label: '🧭 Где мы', action: { t: 'where' } },
       ...[8, 12, 16].map((target) => ({ label: `🎲 Проверка удачи ${target}${target === 8 ? ' (легко)' : target === 16 ? ' (трудно)' : ''}`, action: { t: 'check', target } as ScriptAction })),
       { label: '🎲 Бросить к6', action: { t: 'die', sides: 6 } },
       { label: '👍 Стол решает: да', action: { t: 'decide', yes: true } },
       { label: '👎 Стол решает: нет', action: { t: 'decide', yes: false } },
-      ...(room.script.locationId && room.script.n != null ? [{ label: '👁 Осмотреться', action: { t: 'look' } as ScriptAction }] : []),
-      { label: '🧭 Где мы', action: { t: 'where' } },
     ]
-    this.say(room, `${what} — в книге такого действия нет. Решите за столом, как с живым ведущим: удача, кубик или общее решение; номер помещения на плане открывает его, кнопки выше — варианты книги.`, offers)
+    const hint = misses === 1
+      ? ' Решите за столом, как с живым ведущим: удача, кубик или общее решение.'
+      : misses === 2 ? ' Что я понимаю — напишите «помощь».' : ''
+    this.say(room, `${what} — в книге такого действия нет.${hint}`, offers)
   }
 
   /** Нажата кнопка-вариант */
@@ -830,7 +1050,8 @@ export class ScriptedGm {
     this.ctx.updateChat(room, msg)
     const label = msg.choices?.find((c) => c.id === choiceId)?.label ?? ''
     const who = room.players.get(playerId)?.name ?? 'Игрок'
-    this.ctx.chat(room, { from: 'player', author: who, text: `Выбор: ${label.replace(/^[▸⚔🎲]\s*/u, '')}`, toGm: true, playerId })
+    // значок кнопки в реплику игрока не идёт (эмодзи в интерфейсе нет: src/ui/glyph.ts рисует их только на кнопках)
+    this.ctx.chat(room, { from: 'player', author: who, text: `Выбор: ${label.replace(/^(?:▸|⚔|🎲|🗝|⏪|👁|👍|👎|🚪|🧭|📜|🏹)\uFE0F?\s*/u, '')}`, toGm: true, playerId })
     try {
       const once = rec.action.once
       if (once && room.script.taken?.includes(once)) throw new GameError('Это уже сделано')
@@ -996,7 +1217,11 @@ export class ScriptedGm {
         if (loc && n !== null && n !== undefined) room.script.fight = at ? { loc, n, id: a.id } : { loc, n }
         // при встрече игрокам сообщаются только уровень и защита монстра (стр. 18)
         const foes = a.specs.map((x) => { const m = idx.monster(x.monsterId); return `${m.name}${x.count > 1 ? ` ×${x.count}` : ''} (${m.level ?? '—'} ур., защита ${m.defense ?? '—'})` })
-        this.say(room, `${a.ambush ? 'Нападение! ' : 'Бой! '}Противники: ${foes.join(', ')}. Сражайтесь на экране боя.`)
+        // при первой встрече — как о монстре сказано в Бестиарии (не больше двух за раз)
+        const met = new Set(room.script.met ?? [])
+        const lore = a.specs.filter((x) => !met.has(x.monsterId)).map((x) => bestiaryLine(x.monsterId)).filter((x): x is string => !!x).slice(0, 2)
+        room.script = { ...room.script, met: [...new Set([...met, ...a.specs.map((x) => x.monsterId)])] }
+        this.say(room, [`${a.ambush ? 'Нападение! ' : 'Бой! '}Противники: ${foes.join(', ')}. Сражайтесь на экране боя.`, ...lore].join('\n\n'))
         return
       }
       case 'coins': {
@@ -1044,13 +1269,25 @@ export class ScriptedGm {
         return
       case 'next': {
         const loc = room.state.locationId ? idx.locationById.get(room.state.locationId) : null
-        if (!loc) { this.say(room, 'Куда дальше? Выберите путь на карте.'); return }
+        if (!loc) {
+          const hold = this.roadHold(room)
+          if (hold) { this.say(room, `${hold} Встреча в пути не отпускает партию, пока не разыграна.`); return }
+          const node = room.world?.nodes.find((x) => x.id === room.state.worldNodeId)
+          const goal = room.world?.nodes.find((x) => x.id === room.state.journey)
+          const cells = goal && room.world && node ? shortestRoute(room.world, node.id, goal.id)?.days ?? 0 : 0
+          const offers: Offer[] = [
+            ...(goal ? [{ label: `🧭 Продолжить путь: ${goal.name} (${cellsWord(cells)})`, action: { t: 'travel', to: goal.id } as ScriptAction }] : []),
+            ...(node?.locationId ? [{ label: `🚪 Войти: ${node.name}`, action: { t: 'enter' } as ScriptAction }] : []),
+          ]
+          this.say(room, `Куда дальше? ${goal ? `Вы шли в «${goal.name}» — ещё ${cellsWord(cells)}. ` : ''}Выберите путь на карте или напишите, куда идти: «идём в …».`, offers)
+          return
+        }
         const visited = new Set(room.state.visited[loc.id] ?? [])
         const left = loc.paragraphs.map((p) => p.n).filter((x) => !visited.has(x))
         // по размеченному плану непройденные номера не называем: партия видит только выходы оттуда, где стоит
         const views = exitsView(room)
-        if (views.length) this.say(room, `Куда дальше? ${describeExits(views)}${left.length ? '' : ' Все помещения пройдены — можно покинуть локацию.'}`, exitOffers(views))
-        else this.say(room, left.length ? `Куда дальше? Не пройдены: ${ranges(left)}. Назовите номер помещения на плане.` : 'Все помещения пройдены — можно покинуть локацию и выбрать путь на карте.')
+        if (views.length) this.say(room, `Куда дальше? ${describeExits(views)}${left.length ? '' : ' Все помещения пройдены — можно покинуть локацию.'}`, [...exitOffers(views), LEAVE_OFFER])
+        else this.say(room, left.length ? `Куда дальше? Не пройдены: ${ranges(left)}. Назовите номер помещения на плане.` : 'Все помещения пройдены — можно покинуть локацию и выбрать путь на карте.', [LEAVE_OFFER])
         return
       }
       case 'room':
@@ -1072,9 +1309,40 @@ export class ScriptedGm {
         this.say(room, `Стол решает: ${a.yes ? 'да' : 'нет'} (${room.players.get(playerId)?.name ?? 'игрок'}).`)
         return
       case 'look':
-        if (room.script.locationId && room.script.n != null) this.presentParagraph(room, room.script.locationId, room.script.n, playerId)
-        else this.say(room, 'Партия не в помещении: назовите номер на плане или выберите путь на карте.')
+        this.look(room, playerId)
         return
+      case 'leave': {
+        const loc = room.state.locationId ? idx.locationById.get(room.state.locationId) : null
+        if (!loc) throw new GameError('Партия не в локации')
+        if (this.fighting(room)) throw new GameError('Сначала закончите бой')
+        s.leaveLocation()
+        room.script = { ...room.script, locationId: null, n: null, scene: undefined }
+        this.say(room, `Партия покидает локацию «${loc.name}». Куда дальше? Выберите путь на карте или напишите, куда идти: «идём в …».`)
+        return
+      }
+      case 'enter': {
+        const node = room.world?.nodes.find((x) => x.id === room.state.worldNodeId)
+        if (room.state.locationId) throw new GameError('Партия уже в локации')
+        if (!node?.locationId) throw new GameError('Здесь некуда войти: партия на дороге')
+        if (room.state.pendingRoad.length) throw new GameError(`Сначала разыграйте встречу в пути: ${room.state.pendingRoad.map((x) => `§ ${x}`).join(', ')}`)
+        const hold = this.roadHold(room)
+        if (hold) throw new GameError(hold)
+        s.enterLocation(node.locationId)
+        this.onEnter(room)
+        return
+      }
+      case 'travel': {
+        if (room.state.locationId) throw new GameError('Сначала покиньте локацию')
+        if (room.state.pendingRoad.length) throw new GameError(`Сначала разыграйте встречу в пути: ${room.state.pendingRoad.map((x) => `§ ${x}`).join(', ')}`)
+        const hold = this.roadHold(room)
+        if (hold) throw new GameError(hold)
+        const before = { worldNodeId: room.state.worldNodeId, pendingRoad: [...room.state.pendingRoad] }
+        s.travelTo(a.to)
+        const ev = travelEvent(room, before)
+        if (ev) this.onTravel(room, ev)
+        else this.say(room, 'Партия уже здесь.')
+        return
+      }
       case 'where':
         this.say(room, this.whereReply(room))
         return

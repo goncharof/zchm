@@ -187,11 +187,15 @@ describe('сценарный ведущий', () => {
     await g.c.chat('лезем на башню', true)
     await until(() => /в книге такого действия нет/.test(lastGm(g.chat).text))
     const kit = lastGm(g.chat)
-    expect(kit.choices!.map((c) => c.label)).toEqual(['🎲 Проверка удачи 8 (легко)', '🎲 Проверка удачи 12', '🎲 Проверка удачи 16 (трудно)', '🎲 Бросить к6', '👍 Стол решает: да', '👎 Стол решает: нет', '👁 Осмотреться', '🧭 Где мы'])
-    await g.c.choose(kit.id, kit.choices![1].id)
+    // сначала — что книга предлагает здесь (её варианты и «куда идти»), потом кубики
+    const tools = ['🚪 Куда идти', '🎲 Проверка удачи 8 (легко)', '🎲 Проверка удачи 12', '🎲 Проверка удачи 16 (трудно)', '🎲 Бросить к6', '👍 Стол решает: да', '👎 Стол решает: нет']
+    const labels = kit.choices!.map((c) => c.label)
+    expect(labels.slice(-tools.length)).toEqual(tools)
+    expect(labels.slice(0, -tools.length)).toContain('🎲 Сыграть в кости на 10 монет')
+    await g.c.choose(kit.id, kit.choices!.find((c) => c.label === '🎲 Проверка удачи 12')!.id)
     await until(() => /испытывает удачу \(12\)/.test(lastGm(g.chat).text))
     expect(lastGm(g.chat).text).toContain('решите по смыслу')
-    await g.c.choose(kit.id, kit.choices![4].id)
+    await g.c.choose(kit.id, kit.choices!.find((c) => c.label === '👍 Стол решает: да')!.id)
     await until(() => /Стол решает: да \(Иван\)/.test(lastGm(g.chat).text))
   })
 
@@ -210,7 +214,10 @@ describe('сценарный ведущий', () => {
     await g.c.chat('где мы?', true)
     await until(() => /Вы в локации «Крепость рыцарей», помещение 20/.test(lastGm(g.chat).text))
     expect(lastGm(g.chat).text).toContain('не пройдены:')
+    // «что здесь?» — сцена заново; вопрос по существу — ответ из текста сцены или честное «в книге нет»
     await g.c.chat('что здесь за комната?', true)
+    await until(() => /помещение 20 \(вы здесь уже были\)/.test(lastGm(g.chat).text))
+    await g.c.chat('зачем металок напал?', true)
     await until(() => /По книге: «|В книге об этом ничего нет/.test(lastGm(g.chat).text))
     // напоминание-рефери: герой при смерти — системным сообщением после хода
     const room = (await g.s.store.get(g.j.code))!
@@ -230,6 +237,14 @@ describe('сценарный ведущий', () => {
     const z = idx.monster('zombi')
     // при встрече игрокам сообщаются только уровень и защита (стр. 18)
     expect(g.chat.some((m) => m.from === 'gm' && m.text.includes(`Противники: Зомби (${z.level} ур., защита ${z.defense})`))).toBe(true)
+    // первая встреча с зомби — строка из Бестиария, дословно
+    expect(lastGm(g.chat).text).toContain(`Зомби — по Бестиарию: «${z.description.split(/(?<=[.!?…])\s+/)[0]}»`)
+    // «идём дальше» той же репликой: бой только что объявлен — ведущий не повторяет «идёт бой» и никуда не ведёт
+    await wait(150)
+    expect(lastGm(g.chat).text).toContain('Сражайтесь на экране боя')
+    // после боя «идём дальше» — список непройденных
+    await winFight(g)
+    await g.c.chat('идём дальше', true)
     await until(() => /Куда дальше\? Не пройдены: 2–41/.test(lastGm(g.chat).text))
   })
 

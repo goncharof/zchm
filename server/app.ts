@@ -259,6 +259,8 @@ export async function createGameServer(opts: ServerOptions): Promise<GameServer>
       socket.emit('chat:history', r.chat.slice(-150).map((m) => (m.voteUntil ? { ...m, voteLeft: Math.max(0, m.voteUntil - Date.now()) } : m)))
       // недописанный рассказ ведущего — сразу целиком (страницу обновили посреди ответа)
       for (const [id, text] of Object.entries(r.live)) socket.emit('gm:delta', { id, text })
+      // вернулись после перерыва — сценарный ведущий напоминает, на чём остановились
+      gm.returned?.(r)
       ctx.roomChanged(r)
       recheck(r)
       watchHost(r)

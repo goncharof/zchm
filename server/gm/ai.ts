@@ -223,6 +223,11 @@ export class GmDirector implements GmDriver {
     this.ctx.stateChanged(room)
   }
 
+  /** игрок вошёл в комнату: после долгого перерыва сценарный ведущий напоминает, на чём остановились */
+  returned(room: Room): void {
+    this.script.recap(room)
+  }
+
   async idle(): Promise<void> {
     while (this.running.size) await Promise.all([...this.running.values()])
   }

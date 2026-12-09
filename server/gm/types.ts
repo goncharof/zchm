@@ -42,6 +42,8 @@ export interface GmDriver {
   choose(room: Room, playerId: string, messageId: string, choiceId: string): void
   /** игрок ведёт партию в помещение n (кнопка выхода на экране локации) */
   move?(room: Room, playerId: string, n: number): void
+  /** игрок вошёл в комнату: после долгого перерыва сценарный ведущий напоминает, на чём остановились */
+  returned?(room: Room): void
   /** настроенные модели ИИ по порядку перебора */
   chain(): string[]
   /** дождаться окончания всех ходов (тесты, остановка сервера) */
