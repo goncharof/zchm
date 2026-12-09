@@ -28,6 +28,13 @@ const GM_LABEL: Record<GmMode, string> = {
   human: 'живой ведущий — хозяин комнаты',
 }
 const SHORT: Record<GmMode, string> = { ai: 'ИИ', script: 'сценарный', book: 'без ведущего', human: 'живой' }
+/** Сборка без сервера (GitHub Pages): комнату здесь не создать — ведём на сайт, где сервер есть. Код из ссылки
+ *  «…#/?room=КОД» уходит туда же. В обычной сборке адрес не задан, и панель работает с сервером своего сайта */
+const elsewhere = computed(() => {
+  const site = (import.meta.env.VITE_ONLINE_URL ?? '').replace(/\/+$/, '')
+  if (!site) return ''
+  return code.value ? `${site}/#/?room=${encodeURIComponent(code.value)}` : `${site}/`
+})
 const r = computed(() => store.room)
 
 async function create() {
@@ -69,7 +76,13 @@ function copyLink() {
 <template>
   <div :class="{ card: !props.bare }">
     <h2 v-if="!props.bare">Игра по сети</h2>
-    <template v-if="!r">
+    <template v-if="!r && elsewhere">
+      <p class="small muted">Соберитесь командой: каждый играет своим героем со своего устройства. Ведущим может быть ИИ, кто-то из вас или никто — тогда Книгу Жизни читают сами игроки.</p>
+      <p>На этой странице — одиночная игра. Комнаты для компании живут на отдельном сайте с сервером.</p>
+      <a class="btn primary" :href="elsewhere">{{ code ? `Войти в комнату ${code}` : 'Открыть игру по сети' }}</a>
+      <p class="small muted" style="margin:.6rem 0 0">Сервер бесплатный и засыпает без игроков: первая страница может открываться около минуты. Одиночная партия остаётся в этом браузере — в комнате начнёте новую.</p>
+    </template>
+    <template v-else-if="!r">
       <template v-if="store.recent.length">
         <h3>Недавние комнаты</h3>
         <div class="recent">

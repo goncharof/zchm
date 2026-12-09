@@ -27,6 +27,7 @@ pnpm dev            # dev-сервер
 pnpm test           # тесты движка (tests/**/*.test.ts)
 pnpm typecheck      # vue-tsc --noEmit
 pnpm build          # typecheck + vite build → dist/
+#   VITE_ONLINE_URL=https://сайт-с-сервером pnpm build — сборка без сервера (GitHub Pages): карточка «Игра по сети» ведёт на этот сайт
 pnpm server         # сервер сетевой игры (tsx watch, порт 8787); вместе с pnpm dev — Vite проксирует /socket.io
 pnpm build:server && pnpm start   # продакшен: node server-dist/index.js раздаёт dist и сокеты на одном порту
 # окружение сервера: PORT, HOST, DATA_DIR (data/rooms), DATABASE_URL (комнаты в Postgres вместо файлов), STATIC_DIR (dist);
@@ -38,8 +39,8 @@ node tools/qa/online.mjs                    # при pnpm dev + демо-сер�
 node tools/qa/saves.mjs [url] [outDir]      # при pnpm dev + pnpm server: сохранения, «Отложить игру», недавние комнаты
 tools/fetch_sources.sh   # скачать оцифрованную коробку (120 МБ) в source/pdf и создать tools/.venv
 pnpm data:bestiary  # source/pdf → src/data/bestiary.json + public/img/bestiary/*.jpg
-pnpm data:book      # → src/data/locations.json + public/img/locations/*.jpg
 pnpm data:thumbs    # public/img/bestiary/*.jpg → public/img/bestiary/thumb/*.jpg (уменьшенные копии для интерфейса; data:bestiary вызывает сам)
+pnpm data:book      # → src/data/locations.json + public/img/locations/*.jpg
 tools/.venv/bin/python -I tools/mark_attacks.py   # пометить в tools/book/*.json этапы, где монстры нападают сами (hints.attack), затем pnpm data:book
 pnpm data:world     # → src/data/world.json + public/img/map/world.jpg
 pnpm data:rules     # → src/data/{classes,weapons,armor,items,artifacts,spells,rules}.json
