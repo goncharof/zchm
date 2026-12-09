@@ -9,7 +9,8 @@ services:
     plan: free
     region: frankfurt
     healthCheckPath: /health
-    autoDeployTrigger: commit
+    # выкладка — только после зелёного CI (.github/workflows/deploy.yml): упавшие тесты на сервер не попадают
+    autoDeployTrigger: checksPass
     envVars:
       - key: PORT
         value: "8787"
