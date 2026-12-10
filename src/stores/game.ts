@@ -346,6 +346,8 @@ export const useGameStore = defineStore('game', () => {
     leaveLocation: () => cmd('leaveLocation'),
     markVisited: (locationId: string, n: number) => cmd('markVisited', locationId, n),
     moveTo: (n: number) => cmd('moveTo', n),
+    placeIn: (n: number) => cmd('placeIn', n),
+    searchRoom: (heroUid?: string) => cmd('searchRoom', heroUid),
     dismissRoad: (n: number) => cmd('dismissRoad', n),
     rollDie: (sides: number, context?: string) => cmd('rollDie', sides, context),
     rollDice: (formula: string) => cmd('rollDice', formula),

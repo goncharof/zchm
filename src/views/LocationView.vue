@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { paragraphText } from '@/game/book'
-import { allNodes, paragraphTree, unresolved } from '@/game/tree'
+import { allNodes, openNodes, paragraphTree, unresolved } from '@/game/tree'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { LogOut, Map as MapIcon, Maximize2, Minimize2, Store, Swords } from 'lucide-vue-next'
+import { LogOut, Map as MapIcon, Maximize2, Minimize2, Search, Store, Swords } from 'lucide-vue-next'
 import { idx } from '@/data'
 import type { EncounterSpec } from '@/engine/combat'
 import { SERVICES } from '@/engine/world'
@@ -13,9 +13,10 @@ import FinaleScroll from '@/components/FinaleScroll.vue'
 import ParagraphActions from '@/components/ParagraphActions.vue'
 import BookStages from '@/components/BookStages.vue'
 import { reminders } from '@/game/referee'
-import { REL_GO, describeExits, isYard, lookAround, roomOf } from '@/engine/plans'
+import { REL_GO, SECRET_HINT, describeExits, isYard, lookAround, roomOf, secretsIn } from '@/engine/plans'
 import GmChat from '@/components/GmChat.vue'
 import HintTip from '@/components/HintTip.vue'
+import { play } from '@/ui/sound'
 
 const props = defineProps<{ id: string }>()
 const store = useGameStore()
@@ -25,6 +26,8 @@ const loc = computed(() => idx.locationById.get(props.id))
 const planSrc = computed(() => (loc.value?.plan ? `${import.meta.env.BASE_URL}${loc.value.plan}` : null))
 const current = ref<number | null>(null)
 const paragraph = computed(() => loc.value?.paragraphs.find((p) => p.n === current.value) ?? null)
+// новая страница Книги — шелест (src/ui/sound.ts)
+watch(current, (n) => { if (n !== null) play('page') })
 const revealed = ref(false)
 const fullText = ref(false)
 const heroUid = ref(store.heroes.find((h) => !h.status.dead)?.uid ?? '')
@@ -36,6 +39,8 @@ const activeHeroes = computed(() => store.heroes.filter((h) => !h.status.dead))
 /** этапы параграфа (src/game/tree.ts): у параграфа без выбора — один этап */
 const nodes = computed(() => (paragraph.value ? allNodes(paragraphTree(paragraph.value)) : []))
 const staged = computed(() => nodes.value.length > 1)
+/** этап с фонтаном открыт (в Крепости короля назгулов из него пьют, только сказав стражу, зачем пришли) */
+const fountainOpen = computed(() => !!paragraph.value && openNodes(paragraphTree(paragraph.value), `${props.id}:${paragraph.value.n}`, store.game?.claimed ?? []).some((n) => n.action === 'fountain'))
 const isFinal = computed(() => props.id === 'zamok-chernogo-maga' && current.value === 13)
 const lastFinal = ref('')
 /** текст Книги Жизни скрыт: его читает ИИ-ведущий или живой ведущий */
@@ -57,7 +62,15 @@ const plan = computed(() => idx.planById.get(props.id) ?? null)
 const walk = computed(() => !!plan.value && !tools.value && props.id !== 'doroga')
 /** помещение, где стоит партия (null — у входа в локацию) */
 const room = computed(() => (store.game?.locationId === props.id ? store.game.room ?? null : null))
-const exits = computed(() => (walk.value && plan.value ? lookAround(plan.value, room.value, store.game?.heading, visited.value) : []))
+const exits = computed(() => (walk.value && plan.value ? lookAround(plan.value, room.value, store.game?.heading, visited.value, store.game?.secrets) : []))
+/** в помещении есть потайная дверь, которую партия ещё не нашла и не искала: намёк ведущего (Инструкция, стр. 15) и
+ *  кнопка «Осмотреть стену». ИИ-ведущий и живой ведущий намекают сами */
+const secretNear = computed(() => walk.value && !!plan.value && secretsIn(plan.value, room.value, store.game?.secrets).length > 0 && !store.game?.searched?.includes(`${props.id}:${room.value}`) && (!hideText.value || store.room?.gm === 'script'))
+/** осмотреть стену: без ведущего — команда партии, со сценарным ведущим — реплика ему (он же ведёт рассказ) */
+function searchWall() {
+  if (hideText.value) void store.sendChat('Осматриваем стену.', false)
+  else void store.cmdOk('searchRoom', heroUid.value || undefined)
+}
 const around = computed(() => describeExits(exits.value))
 /** «Площадь, § 41.» — где партия стоит */
 const hereTitle = computed(() => {
@@ -105,7 +118,22 @@ const opened = computed(() => {
     if (r.box) {
       // помещение с замкнутыми стенами открывается целиком и точно по стенам
       grow(r.box[0], r.box[1], r.box[2], r.box[3])
-      rects.push(`<rect x='${f(r.box[0] * 100)}' y='${f(r.box[1] * 100)}' width='${f((r.box[2] - r.box[0]) * 100)}' height='${f((r.box[3] - r.box[1]) * 100)}'/>`)
+      // помещение внутри помещения (каморка в углу таверны, комната за потайной дверью) остаётся в тумане, пока партия
+      // в нём не была: его контур — а без контура место его номера — вырезается из открытого прямоугольника
+      const b = r.box
+      const area = (x: number[]) => (x[2] - x[0]) * (x[3] - x[1])
+      const holes: number[][] = []
+      for (const o of pl.rooms) {
+        if (o.n === r.n || o.n < 0 || seen.has(o.n)) continue
+        if (o.box) {
+          const h = [Math.max(b[0], o.box[0]), Math.max(b[1], o.box[1]), Math.min(b[2], o.box[2]), Math.min(b[3], o.box[3])]
+          if (h[2] > h[0] && h[3] > h[1] && area(h) > 0.5 * area(o.box) && area(o.box) < 0.9 * area(b)) holes.push(h)
+        } else if (o.x > b[0] && o.x < b[2] && o.y > b[1] && o.y < b[3]) {
+          holes.push([Math.max(b[0], o.x - 0.026), Math.max(b[1], o.y - 0.013), Math.min(b[2], o.x + 0.026), Math.min(b[3], o.y + 0.013)])
+        }
+      }
+      const d = (x: number[]) => `M${f(x[0] * 100)} ${f(x[1] * 100)}H${f(x[2] * 100)}V${f(x[3] * 100)}H${f(x[0] * 100)}Z`
+      rects.push(holes.length ? `<path fill-rule='evenodd' d='${d(b)}${holes.map(d).join('')}'/>` : `<rect x='${f(b[0] * 100)}' y='${f(b[1] * 100)}' width='${f((b[2] - b[0]) * 100)}' height='${f((b[3] - b[1]) * 100)}'/>`)
     } else {
       // улица, двор, пещера: пятно тем шире, чем дальше до ближайшего соседа — номер соседнего непройденного помещения
       // в него не попадает
@@ -339,6 +367,11 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
           <div class="row exits">
             <button v-for="e in exits" :key="e.to" class="small" :class="{ ghost: e.known, hot: hotExit === e.to }" @click="go(e.to)" @mouseenter="hot(e.to)" @mouseleave="hot(null)" @focus="hot(e.to)" @blur="hot(null)">{{ REL_GO[e.rel] }}: {{ e.what }}<span v-if="e.known && !isYard(e.to)"> · § {{ e.to }}</span></button>
           </div>
+          <template v-if="secretNear">
+            <p v-if="!hideText" class="book-text secret-hint">{{ SECRET_HINT }}</p>
+            <div class="row"><button class="small" @click="searchWall"><Search :size="15" aria-hidden="true" /> Осмотреть стену</button>
+              <HintTip label="Потайные двери">Вор или маг находят потайную дверь сразу, вор получает за неё 400 очков опыта. Без них стену осматривает выбранный герой — проверка удачи 12; не удалось — до нового прихода в локацию.</HintTip></div>
+          </template>
           <template v-if="back.length">
             <p class="small muted" style="margin:.6rem 0 .3rem">Вернуться в пройденное:</p>
             <div class="numgrid back"><button v-for="n in back" :key="n" class="visited" @click="go(n)">{{ backLabel(n) }}</button></div>
@@ -418,7 +451,7 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
             <p v-if="lastFinal" class="small" style="color:var(--note);margin:.3rem 0 0">{{ lastFinal }}</p>
             <div class="row" style="margin-top:.4rem"><button class="small" @click="fountain">Выпить из фонтана (все жизни и мана)</button></div>
           </div>
-          <div v-else-if="id === 'krepost-korolya-nazgulov' && current === 22" class="row" style="margin-top:.6rem">
+          <div v-else-if="id === 'krepost-korolya-nazgulov' && current === 22 && fountainOpen" class="row" style="margin-top:.6rem">
             <button class="small" @click="fountain">Выпить из фонтана (+5 жизней каждому)</button>
           </div>
 

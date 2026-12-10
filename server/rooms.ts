@@ -101,6 +101,8 @@ export type ScriptAction = (
   | { t: 'where' }
   /** выход из помещения по плану локации: перейти в помещение n */
   | { t: 'room'; n: number }
+  /** осмотреть стену — искать потайную дверь (GameSession.searchRoom) */
+  | { t: 'search' }
   | { t: 'penalty'; heroUid: string; kind: 'death' | 'lives' | 'half'; amount?: number }
   | { t: 'fight'; specs: { monsterId: string; count: number }[]; loc?: string; n?: number; id?: string; ambush?: true }
   | { t: 'coins'; amount: number }

@@ -258,6 +258,10 @@ export interface GameState {
   heading?: PlanSide | null
   /** посещённые параграфы: locationId -> номера */
   visited: Record<string, number[]>
+  /** найденные потайные двери: ключи `secretKey` («локация:меньший-больший», src/engine/plans.ts) */
+  secrets?: string[]
+  /** помещения («локация:номер»), где стену осмотрели и ничего не нашли: повторить можно, войдя в локацию заново */
+  searched?: string[]
   /** игровой день */
   day: number
   gmMode: boolean

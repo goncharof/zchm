@@ -100,7 +100,8 @@ describe('перемещение по плану', () => {
     expect(s.state.room).toBe(40)
     expect(s.state.visited[GOLD]).toEqual([40])
     expect(() => s.moveTo(1)).toThrow(/прохода нет/)
-    expect(() => s.moveTo(41)).toThrow(/прохода нет/)
+    // переулок 36 — за улицей и площадью: с улицы у ворот в него не попасть
+    expect(() => s.moveTo(36)).toThrow(/прохода нет/)
     s.moveTo(29)
     s.moveTo(41)
     // партия смотрит туда, куда шла: с улицы 29 на площадь 41 — на север

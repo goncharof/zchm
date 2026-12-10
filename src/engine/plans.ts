@@ -39,11 +39,30 @@ export function relative(heading: PlanSide | null | undefined, side: PlanSide): 
 
 export const roomOf = (plan: LocationPlan, n: number | null | undefined): PlanRoom | undefined => (n == null ? undefined : plan.rooms.find((r) => r.n === n))
 
-/** Выходы оттуда, где стоит партия: из помещения — его выходы, от входа в локацию — сами входы.
- *  Скрытые пути (провал, ловушка) сюда не входят: по ним партию ведёт только текст книги */
-export function exitsFrom(plan: LocationPlan, room: number | null | undefined): PlanExit[] {
+/** Намёк ведущего на потайную дверь — дословно из Инструкции (стр. 15): «Про потайную дверь говорить открытым текстом
+ *  не стоит — иначе какая же это потайная дверь. Но можно о ней намекнуть» */
+export const SECRET_HINT = 'Вам кажется странной кирпичная кладка одной из стен, остальные стены выложены старым замшелым кирпичом, а над этой стеной, кажется, каменщики закончили трудиться только вчера.'
+
+/** Ключ потайной двери в `state.secrets` (найденные двери): «локация:меньший номер-больший» — дверь одна с обеих сторон */
+export const secretKey = (planId: string, a: number, b: number): string => `${planId}:${Math.min(a, b)}-${Math.max(a, b)}`
+
+/** Все проходы помещения, которыми партия может пройти сама, — и потайные двери тоже (скрытых путей книги здесь нет) */
+function openings(plan: LocationPlan, room: number | null | undefined): PlanExit[] {
   if (room == null) return plan.entrances.map((e) => ({ to: e.to, side: e.heading, via: e.via }))
   return (roomOf(plan, room)?.exits ?? []).filter((e) => !e.hidden)
+}
+
+/** Выходы оттуда, где стоит партия: из помещения — его выходы, от входа в локацию — сами входы.
+ *  Скрытые пути (провал, ловушка) сюда не входят: по ним партию ведёт только текст книги. Потайная дверь — выход,
+ *  только когда партия её нашла (found — `state.secrets`) */
+export function exitsFrom(plan: LocationPlan, room: number | null | undefined, found: readonly string[] = []): PlanExit[] {
+  return openings(plan, room).filter((e) => !e.secret || (room != null && found.includes(secretKey(plan.id, room, e.to))))
+}
+
+/** Потайные двери помещения, которых партия ещё не нашла (Инструкция, стр. 15–16: ведущий о них только намекает) */
+export function secretsIn(plan: LocationPlan, room: number | null | undefined, found: readonly string[] = []): PlanExit[] {
+  if (room == null) return []
+  return openings(plan, room).filter((e) => e.secret && !found.includes(secretKey(plan.id, room, e.to)))
 }
 
 /** Место без параграфа — двор между зданиями, перекрёсток: у него отрицательный номер, и номером его не называют */
@@ -70,9 +89,9 @@ function ordinal(i: number, noun: string): string {
 
 /** Что партия видит вокруг: выходы с относительной стороной и подписью. Открытый путь («проход») называется по месту,
  *  куда он ведёт, — «площадь», «улица»; дверь, ворота и лестница — сами собой. */
-export function lookAround(plan: LocationPlan, room: number | null | undefined, heading: PlanSide | null | undefined, visited: readonly number[] = []): ExitView[] {
+export function lookAround(plan: LocationPlan, room: number | null | undefined, heading: PlanSide | null | undefined, visited: readonly number[] = [], found: readonly string[] = []): ExitView[] {
   const here = roomOf(plan, room)
-  const views = exitsFrom(plan, room).map((e) => {
+  const views = exitsFrom(plan, room, found).map((e) => {
     const target = roomOf(plan, e.to)
     const what = e.via === 'проход' ? target?.kind || 'проход' : e.via
     // расстояние по плану — чтобы из двух одинаковых выходов «первым» был ближний
@@ -100,17 +119,17 @@ export function describeExits(views: readonly ExitView[]): string {
 }
 
 /** Почему партии нельзя в помещение n (null — можно): только в соседнее, в уже пройденное или куда отправляет книга */
-export function whyBlocked(plan: LocationPlan, at: { room?: number | null; visited: readonly number[] }, n: number, bookTargets: readonly number[] = []): string | null {
+export function whyBlocked(plan: LocationPlan, at: { room?: number | null; visited: readonly number[]; found?: readonly string[] }, n: number, bookTargets: readonly number[] = []): string | null {
   if (!roomOf(plan, n)) return null // помещения нет на плане — граф о нём ничего не знает, не мешаем
   if (at.room === n || at.visited.includes(n) || bookTargets.includes(n)) return null
-  if (exitsFrom(plan, at.room).some((e) => e.to === n)) return null
+  if (exitsFrom(plan, at.room, at.found).some((e) => e.to === n)) return null
   return at.room == null ? 'Партия ещё у входа в локацию: сначала войдите.' : isYard(at.room) ? 'Отсюда туда прохода нет.' : `Из помещения ${at.room} туда прохода нет.`
 }
 
 /** Куда партия смотрит после перехода: по стороне выхода, которым прошла; лестница, возврат и переход по книге взгляда не меняют,
  *  кроме возврата в помещение не по соседству — тогда по направлению между помещениями на плане */
 export function headingAfter(plan: LocationPlan, from: number | null | undefined, to: number, heading: PlanSide | null | undefined): PlanSide | null {
-  const exit = exitsFrom(plan, from).find((e) => e.to === to)
+  const exit = openings(plan, from).find((e) => e.to === to)
   if (exit) return isCompass(exit.side) ? exit.side : heading ?? null
   const a = roomOf(plan, from)
   const b = roomOf(plan, to)

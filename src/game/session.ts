@@ -17,8 +17,8 @@ import { rollRoadEncounter, routeStops, shortestRoute, travelSpeed } from '@/eng
 import { TROPHIES, takeLootItem } from '@/engine/loot'
 import { plural } from '@/ui/format'
 import { allNodes, effectLabel, findNode, gameHasOutcomes, gameLimit, gamesPlayed, paragraphTree } from './tree'
-import { headingAfter, whyBlocked } from '@/engine/plans'
-import { DEAD_AT, REST_COST_PER_DAY, REST_LIVES_PER_DAY, REST_MANA_PER_DAY, XP_ARTIFACT_FOUND, XP_TRAP_FOUND } from '@/engine/rules'
+import { headingAfter, roomOf, secretKey, secretsIn, whyBlocked } from '@/engine/plans'
+import { DEAD_AT, REST_COST_PER_DAY, REST_LIVES_PER_DAY, REST_MANA_PER_DAY, SEARCH_LUCK, XP_ARTIFACT_FOUND, XP_TRAP_FOUND } from '@/engine/rules'
 import { livesWord, xpWord, coinsWord } from '@/engine/words'
 
 export const LOG_CAP = 500
@@ -458,6 +458,8 @@ export class GameSession {
     // партия у входа: в помещения идут по плану, из одного в соседнее
     this.state.room = null
     this.state.heading = idx.planById.get(locationId)?.entrances[0]?.heading ?? null
+    // стены, осмотренные без успеха в прошлый приход, можно осмотреть заново
+    if (this.state.searched) this.state.searched = this.state.searched.filter((k) => !k.startsWith(`${locationId}:`))
     this.log(`Партия входит: ${idx.locationById.get(locationId)?.name ?? locationId}.`)
   }
   leaveLocation(): void {
@@ -487,6 +489,8 @@ export class GameSession {
     if (!this.roomExists(locId, n)) throw new GameError('Нет такого помещения')
     const plan = idx.planById.get(locId)
     if (plan) this.state.heading = headingAfter(plan, this.state.room, n, this.state.heading)
+    // прошли потайной дверью (её открыл ведущий или книга) — дальше она обычный выход
+    if (plan && roomOf(plan, this.state.room)?.exits.some((e) => e.secret && e.to === n)) this.revealSecret(plan.id, this.state.room!, n)
     this.state.room = n
     const visited = (this.state.visited[locId] ??= [])
     if (visit && !visited.includes(n)) visited.push(n)
@@ -507,7 +511,58 @@ export class GameSession {
     const locId = this.state.locationId
     const plan = locId ? idx.planById.get(locId) : undefined
     if (!plan || !locId || this.state.gmMode) return null
-    return whyBlocked(plan, { room: this.state.room, visited: this.state.visited[locId] ?? [] }, Number(n), this.bookTargets())
+    return whyBlocked(plan, { room: this.state.room, visited: this.state.visited[locId] ?? [], found: this.state.secrets }, Number(n), this.bookTargets())
+  }
+  private revealSecret(locId: string, a: number, b: number): boolean {
+    const key = secretKey(locId, a, b)
+    const found = (this.state.secrets ??= [])
+    if (found.includes(key)) return false
+    found.push(key)
+    return true
+  }
+  /** Осмотреть стены помещения, где стоит партия. Инструкция, стр. 15–16: о потайной двери ведущий только намекает,
+   *  а «воры или маги, владеющие соответствующими заклинаниями, без труда отыщут и отопрут» её; стр. 10: вор за
+   *  обнаруженную дверь получает 400 очков. ХАУСРУЛ: подходящего заклинания в списках нет — магу достаточно быть в
+   *  сознании; без вора и мага стену осматривает названный герой проверкой удачи 12, неудача — до нового прихода в
+   *  локацию. Возвращает номера помещений, куда ведут найденные двери. */
+  searchRoom(heroUid?: string): { found: number[]; by?: string } {
+    const locId = this.state.locationId
+    const room = this.state.room
+    const plan = locId ? idx.planById.get(locId) : undefined
+    if (!locId || !plan || room == null) throw new GameError('Осматривать стены можно в помещении локации')
+    this.noFight()
+    const place = `${locId}:${room}`
+    if (this.state.searched?.includes(place)) throw new GameError('Стены здесь уже осмотрели: ничего не нашли')
+    const doors = secretsIn(plan, room, this.state.secrets)
+    if (!doors.length) {
+      this.log('Партия осматривает стены: ничего необычного.')
+      ;(this.state.searched ??= []).push(place)
+      return { found: [] }
+    }
+    const able = this.heroes.filter(isConscious)
+    const thief = able.find((h) => h.classId === 'thief')
+    const finder = thief ?? able.find((h) => h.classId === 'mage')
+    const open = (by: Hero): { found: number[]; by: string } => {
+      for (const d of doors) this.revealSecret(locId, room, d.to)
+      this.log(`${by.name} находит потайную дверь${doors.length > 1 ? ` — и не одну: их ${doors.length}` : ''}.`, 'luck')
+      return { found: doors.map((d) => d.to), by: by.name }
+    }
+    if (finder) {
+      const res = open(finder)
+      if (thief) {
+        const xp = XP_TRAP_FOUND * doors.length
+        this.log(`${thief.name}: +${xpWord(xp)} за потайную дверь.`, 'xp')
+        this.announceLevelUps(gainXp(thief, xp, idx))
+      }
+      return res
+    }
+    // ХАУСРУЛ: без вора и мага — проверка удачи 12 героем, который осматривает стену
+    const h = heroUid ? this.hero(heroUid) : able[0]
+    if (!h || !isConscious(h)) throw new GameError('Осмотреть стену некому')
+    if (this.luckCheck(h.uid, SEARCH_LUCK).ok) return open(h)
+    this.log('Стена как стена: потайной двери партия не нашла.')
+    ;(this.state.searched ??= []).push(place)
+    return { found: [] }
   }
   markVisited(locationId: string, n: number): void {
     if (!idx.locationById.get(locationId)?.paragraphs.some((p) => p.n === Number(n))) throw new GameError('Нет такого помещения')
@@ -549,6 +604,9 @@ export class GameSession {
     const h = this.hero(heroUid)
     target = this.int(target, 100)
     const at = place == null ? undefined : this.bookPlace(place)
+    // ХАУСРУЛ: проверка удачи этапа книги — одна на партию. Иначе неудачу перебрасывали бы до удачи, и исходы «если не
+    // удалось» теряли бы смысл; переиграть её можно «Возвратом времени» (отметка провала снимается)
+    if (at && (this.state.claimed?.includes(`${at}:ok`) || this.state.claimed?.includes(`${at}:fail`))) throw new GameError('Удачу здесь уже испытали — исход не переиграть')
     const lr = this.luckRoll(h)
     if (lr.blessed) {
       this.log(`${h.name}: боги даруют удачу — проверка ${target} пройдена без броска.`, 'luck')
@@ -982,7 +1040,7 @@ export const COMMANDS = {
   buyItem: 'owner', refundItem: 'owner', sellItem: 'owner', equipItem: 'owner', unequipItem: 'owner', dropItem: 'owner', transferItem: 'owner',
   drink: 'owner', identifyBottle: 'owner', copyScroll: 'owner', learnSpell: 'owner', useAntidote: 'owner', useParalysisPotion: 'owner', poisonWeapon: 'owner',
   adjustLives: 'gm', adjustMana: 'gm', adjustMoney: 'gm', giveXp: 'gm', giveItem: 'gm',
-  restAll: 'party', travelTo: 'party', enterLocation: 'party', leaveLocation: 'party', moveTo: 'party', placeIn: 'gm', markVisited: 'party', dismissRoad: 'party',
+  restAll: 'party', travelTo: 'party', enterLocation: 'party', leaveLocation: 'party', moveTo: 'party', searchRoom: 'party', placeIn: 'gm', markVisited: 'party', dismissRoad: 'party',
   rollDie: 'party', rollDice: 'party', claim: 'gm', unclaim: 'gm', bookMark: 'gm', bookEffects: 'gm', luckCheck: 'gm', diceGame: 'gm', findArtifact: 'gm', giveScroll: 'gm', trapFound: 'gm', finalDuelAttack: 'gm', drinkFountain: 'gm',
   addCompanion: 'gm', dismissCompanion: 'party',
   startEncounter: 'gm', addMonstersToCombat: 'gm', abortCombat: 'gm',

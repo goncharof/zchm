@@ -1,5 +1,5 @@
 /** Инструменты ИИ-ведущего: схемы для Claude API и исполнение через GameSession. */
-import { REL_SEE, headingAfter, isYard, lookAround, type ExitView } from '@/engine/plans'
+import { REL_SEE, headingAfter, isYard, lookAround, secretsIn, type ExitView } from '@/engine/plans'
 import type Anthropic from '@anthropic-ai/sdk'
 import { paragraphTree } from '@/game/tree'
 import { z } from 'zod'
@@ -167,8 +167,14 @@ export function exitsNote(room: Room): string {
   const id = room.state.locationId
   const plan = id && !room.state.gmMode ? idx.planById.get(id) : undefined
   if (!plan) return ''
-  const views = lookAround(plan, room.state.room, room.state.heading, room.state.visited[plan.id] ?? [])
-  return `Выходы отсюда: ${views.map((v) => `${REL_SEE[v.rel]} — ${v.what} (${isYard(v.to) ? `место ${v.to}, без параграфа` : `§ ${v.to}`}${v.known ? ', пройдено' : ''})`).join('; ') || 'нет'}.`
+  const views = lookAround(plan, room.state.room, room.state.heading, room.state.visited[plan.id] ?? [], room.state.secrets)
+  // потайная дверь — тайное для ведущего: игрокам о ней только намекают (Инструкция, стр. 15); найдена ли она, решает
+  // сервер, когда ведущий открывает помещение за ней (GameSession.searchRoom)
+  const secrets = secretsIn(plan, room.state.room, room.state.secrets).map((e) => `§ ${e.to}`)
+  const searched = room.state.searched?.includes(`${plan.id}:${room.state.room}`)
+  const hint = !secrets.length ? '' : searched ? ` Тайное: за стеной потайная дверь (${secrets.join(', ')}); стену уже осматривали и ничего не нашли — игрокам о двери не говори.`
+    : ` Тайное: за стеной потайная дверь (${secrets.join(', ')}). Игрокам о ней не говори — только намекни на странную кладку одной из стен. Если герои осматривают стену, открой этот параграф: сервер сам решит, нашли ли дверь (вор или маг находят сразу, иначе — проверка удачи).`
+  return `Выходы отсюда: ${views.map((v) => `${REL_SEE[v.rel]} — ${v.what} (${isYard(v.to) ? `место ${v.to}, без параграфа` : `§ ${v.to}`}${v.known ? ', пройдено' : ''})`).join('; ') || 'нет'}.${hint}`
 }
 /** Что партия увидит, войдя в помещение n: поле «выходы» в ответе open_paragraph */
 function exitsAfter(room: Room, n: number): { выходы?: ReturnType<typeof exitList> } {
@@ -176,10 +182,12 @@ function exitsAfter(room: Room, n: number): { выходы?: ReturnType<typeof e
   const plan = id && !room.state.gmMode ? idx.planById.get(id) : undefined
   if (!plan) return {}
   const visited = [...(room.state.visited[plan.id] ?? []), n]
-  return { выходы: exitList(lookAround(plan, n, headingAfter(plan, room.state.room, n, room.state.heading), visited)) }
+  return { выходы: exitList(lookAround(plan, n, headingAfter(plan, room.state.room, n, room.state.heading), visited, room.state.secrets)) }
 }
 
-export function paragraphPayload(room: Room, locationId: string, n: number): string {
+/** search — помещение открывает сам ведущий (инструмент open_paragraph): если оно за ненайденной потайной дверью, партия
+ *  осматривает стену по правилу сессии (вор или маг находят, иначе удача); помещение, названное игроком, так не ищут */
+export function paragraphPayload(room: Room, locationId: string, n: number, search = false): string {
   const loc = idx.locationById.get(locationId)
   if (!loc) throw new GameError(`Нет локации ${locationId}`)
   // двор, перекрёсток — место плана без параграфа (отрицательный номер): текста нет, только выходы
@@ -195,6 +203,9 @@ export function paragraphPayload(room: Room, locationId: string, n: number): str
   // по размеченному плану партия идёт из помещения в соседнее или возвращается в пройденное (ХАУСРУЛ, src/engine/plans.ts)
   const inside = loc.id !== 'doroga' && room.state.locationId === loc.id
   if (inside) {
+    const plan = idx.planById.get(loc.id)
+    if (search && plan && !room.state.gmMode && !before && secretsIn(plan, room.state.room, room.state.secrets).some((e) => e.to === p.n)
+      && !room.session().searchRoom().found.includes(p.n)) throw new GameError(`Партия осмотрела стену и потайной двери не нашла: прохода нет. ${exitsNote(room)}`)
     const why = room.session().roomBlocked(p.n)
     if (why) throw new GameError(`${why} ${exitsNote(room)}`)
   }
@@ -258,7 +269,7 @@ function runGmTool(room: Room, name: string, input: unknown): ToolOutcome {
   try {
     switch (name as GmToolName) {
       case 'open_paragraph': {
-        const content = paragraphPayload(room, String(a.location_id), Number(a.n))
+        const content = paragraphPayload(room, String(a.location_id), Number(a.n), true)
         room.gmOpened.push({ loc: String(a.location_id), n: Number(a.n) })
         // партия уже стоит в этом помещении (следующее открывается от него); пройденным оно станет после удачного хода
         if (String(a.location_id) === room.state.locationId) s.placeIn(Number(a.n), false)

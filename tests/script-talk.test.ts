@@ -8,11 +8,12 @@ import type { GameState } from '@/engine/model'
 import { NetClient } from '@/net/client'
 import type { ChatMessage, RoomView } from '@/net/protocol'
 import { seededRng, setRng } from '@/engine/dice'
-import { idx } from '@/data'
+import { gameData, idx } from '@/data'
+import { SECRET_HINT, roomOf } from '@/engine/plans'
 import { createGameServer, type GameServer } from '../server/app'
 import { RECAP_AFTER_MS } from '../server/gm/script'
 import { enterFlavor, bestiaryLine } from '../server/gm/flavor'
-import { LEAVE, LOOK, REST, SMALLTALK, monsterNamed, placesNamed, stateAnswer } from '../server/gm/talk'
+import { LEAVE, LOOK, REST, SEARCH, SMALLTALK, monsterNamed, placesNamed, stateAnswer } from '../server/gm/talk'
 import { enablePlans } from './plans-on'
 
 beforeAll(enablePlans)
@@ -72,6 +73,43 @@ async function table(opts: { voteMs?: number } = {}) {
 const FALLBACK = /в книге такого действия нет/
 const text = (ms: ChatMessage[]) => ms.map((m) => m.text).join('\n')
 const labels = (ms: ChatMessage[]) => ms.flatMap((m) => m.choices?.map((c) => c.label) ?? [])
+
+describe('сценарный ведущий: потайная дверь', () => {
+  it('намекает на стену при входе, «осматриваем стену» находит дверь, выход появляется', async () => {
+    // дверь башни 40–34 в Золотом городе сделана потайной: настоящие потайные двери зависят от разметки планов
+    const plan = structuredClone(gameData.plans!.find((p) => p.id === 'zolotoy-gorod')!)
+    for (const [a, b] of [[40, 34], [34, 40]]) roomOf(plan, a)!.exits.find((e) => e.to === b)!.secret = true
+    idx.planById.set(plan.id, plan)
+    try {
+      const g = await table()
+      await g.say('заходим в город')
+      const street = await g.say('идём вперёд')
+      expect((await g.room()).state.room).toBe(40)
+      expect(text(street)).toContain(SECRET_HINT)
+      expect(labels(street)).toContain('🔎 Осмотреть стену')
+      // у ворот две башни: видна дверь только одной
+      expect(labels(street).filter((l) => l.includes('дверь башни'))).toHaveLength(1)
+      // «осматриваемся» — сцена заново, а не поиск
+      expect((await g.room()).state.secrets ?? []).toEqual([])
+      const found = await g.say('осматриваем стену')
+      expect(text(found)).toMatch(/Бильбо находит потайную дверь\./)
+      expect(labels(found).filter((l) => l.includes('дверь башни'))).toHaveLength(2)
+      expect((await g.room()).state.secrets).toEqual(['zolotoy-gorod:34-40'])
+      // найдено — ни намёка, ни кнопки
+      const again = await g.say('осматриваемся')
+      expect(text(again)).not.toContain(SECRET_HINT)
+      expect(labels(again)).not.toContain('🔎 Осмотреть стену')
+      expect(text(await g.say('ищем потайную дверь'))).toBe('Стены осмотрены: ничего необычного.')
+    } finally { enablePlans() }
+  })
+
+  it('слова поиска: стена и потайная дверь — поиск, «осматриваемся» — нет', () => {
+    for (const yes of ['осматриваем стену', 'осмотреть стены', 'ищем потайную дверь', 'простукиваем стены', 'обыщем эту странную стену', 'проверим кладку', 'нет ли тут тайного хода']) expect(SEARCH.test(yes), yes).toBe(true)
+    for (const no of ['осматриваемся', 'осмотримся вокруг', 'ищем выход', 'идём к стене', 'открываем дверь']) expect(SEARCH.test(no), no).toBe(false)
+    // «осмотреться» по-прежнему понимает и то, и другое — поиск проверяется раньше
+    expect(LOOK.test('осматриваем стену')).toBe(true)
+  })
+})
 
 describe('сценарный ведущий: свободные реплики', () => {
   it('на карте: приветствие, помощь, вопросы о партии, путь словами', async () => {
@@ -134,7 +172,7 @@ describe('сценарный ведущий: свободные реплики',
     // «идём дальше» и «идём в ворота» (ворота позади) — куда можно идти, с кнопкой «покинуть»
     for (const on of ['идём дальше', 'пошли', 'идём в ворота']) {
       const r = await g.say(on)
-      expect(text(r), on).toMatch(/^Куда дальше\? Впереди справа улица/)
+      expect(text(r), on).toMatch(/^Куда дальше\? Впереди площадь, впереди справа улица/)
       expect(labels(r).at(-1), on).toBe('🚪 Покинуть локацию')
     }
     const back = await g.say('назад')

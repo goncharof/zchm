@@ -13,7 +13,8 @@
 //       { "a": 40, "b": 29, "via": "проход" },                        // «проход» — открытый путь: подсказка назовёт место («улица»)
 //       { "a": 34, "b": 2, "via": "лестница", "side": "U" },          // side — сторона от a, если координаты её не передают
 //       { "a": 5, "b": 9, "via": "люк", "oneway": true },             // только из a в b
-//       { "a": 7, "b": 17, "via": "провал", "oneway": true, "hidden": true }  // скрытый путь: партия его не видит, туда ведёт текст книги
+//       { "a": 7, "b": 17, "via": "провал", "oneway": true, "hidden": true }, // скрытый путь: партия его не видит, туда ведёт текст книги
+//       { "a": 35, "b": 36, "via": "потайная дверь" }                  // партия не видит её, пока не найдёт («Осмотреть стену»)
 //     ],
 //     // Место без параграфа — двор между зданиями, перекрёсток без номера: ключ — отрицательное число, at — его середина.
 //     // Через него идут («впереди двор»), читать там нечего. Двери зданий, выходящие во двор, связываются с ним.
@@ -84,8 +85,10 @@ export function buildPlan(raw: RawPlan): { plan: LocationPlan; errors: string[];
       const turn = Math.abs(COMPASS.indexOf(l.side as (typeof COMPASS)[number]) - COMPASS.indexOf(computed))
       if (Math.min(turn, 8 - turn) >= 3) warnings.push(`${where}: указана сторона ${l.side}, а по координатам ${computed} — проверьте`)
     }
-    exits.get(l.a)!.push({ to: l.b, side, via: l.via, ...(l.hidden ? { hidden: true as const } : {}) })
-    if (!l.oneway) exits.get(l.b)!.push({ to: l.a, side: opposite(side), via: l.via, ...(l.hidden ? { hidden: true as const } : {}) })
+    // потайная дверь узнаётся по названию прохода: партия не видит её, пока не найдёт (src/engine/plans.ts, secretsIn)
+    const flags = { ...(l.hidden ? { hidden: true as const } : {}), ...(/потайн/i.test(l.via ?? '') ? { secret: true as const } : {}) }
+    exits.get(l.a)!.push({ to: l.b, side, via: l.via, ...flags })
+    if (!l.oneway) exits.get(l.b)!.push({ to: l.a, side: opposite(side), via: l.via, ...flags })
   }
   if (!raw.entrances?.length) errors.push('не указан вход в локацию (entrances)')
   for (const e of raw.entrances ?? []) {
@@ -106,6 +109,7 @@ export function buildPlan(raw: RawPlan): { plan: LocationPlan; errors: string[];
     const ok = reachable(plan)
     const lost = [...have].filter((n) => !ok.has(n)).sort((a, b) => a - b)
     if (lost.length) errors.push(`от входа не дойти до помещений: ${lost.join(', ')}`)
+    // потайная дверь выходом считается: попасть за неё можно, только найдя её, а найденная остаётся открытой
     const deadEnds = plan.rooms.filter((r) => !r.exits.some((e) => !e.hidden)).map((r) => r.n)
     if (deadEnds.length) errors.push(`помещения без выходов (из них не выйти): ${deadEnds.join(', ')}`)
   }

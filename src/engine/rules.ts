@@ -7,6 +7,8 @@ export const REST_COST_PER_DAY = 2
 export const REST_LIVES_PER_DAY = 5
 export const REST_MANA_PER_DAY = 5
 export const XP_TRAP_FOUND = 400
+// ХАУСРУЛ: порог удачи, которым стену осматривает партия без вора и мага (GameSession.searchRoom)
+export const SEARCH_LUCK = 12
 export const XP_ARTIFACT_FOUND = 500
 export const MAX_LEVEL = 12
 
