@@ -117,6 +117,21 @@ describe('сервер в интернете', () => {
     expect(clientAddr({ address: '127.0.0.1', headers: {} }, false)).toBe('127.0.0.1')
     // Docker, Fly.io: TRUST_PROXY=1
     expect(clientAddr({ address: '172.17.0.1', headers: xff }, true)).toBe('1.2.3.4')
+    // Render: TRUST_PROXY=cf — последний адрес X-Forwarded-For там прокси хостинга, игрок — в CF-Connecting-IP
+    const render = { 'x-forwarded-for': '6.6.6.6, 7.7.7.7, 10.0.0.5', 'cf-connecting-ip': '7.7.7.7' }
+    expect(clientAddr({ address: '10.0.0.9', headers: render }, 'cf')).toBe('7.7.7.7')
+    expect(clientAddr({ address: '10.0.0.9', headers: render }, true)).toBe('10.0.0.5')
+    // заголовка Cloudflare нет — как при TRUST_PROXY=1
+    expect(clientAddr({ address: '10.0.0.9', headers: { 'x-forwarded-for': '6.6.6.6, 1.2.3.4' } }, 'cf')).toBe('1.2.3.4')
+    expect(clientAddr({ address: '10.0.0.9', headers: {} }, 'cf')).toBe('10.0.0.9')
+  })
+
+  it('/whoami отвечает адресом, каким сервер видит спрашивающего', async () => {
+    const s = await createGameServer({ port: 0, staticDir: null, world: W, trustProxy: 'cf' }); servers.push(s)
+    expect(await (await fetch(`${s.url}/whoami`, { headers: { 'cf-connecting-ip': '7.7.7.7' } })).text()).toBe('7.7.7.7')
+    const plain = await createGameServer({ port: 0, staticDir: null, world: W }); servers.push(plain)
+    // без своего прокси заголовкам не верим… кроме соединения с этой же машины (cloudflared, Caddy) — тест идёт с неё
+    expect(await (await fetch(`${plain.url}/whoami`)).text()).toMatch(/127\.0\.0\.1|::1/)
   })
 
   it('одно соединение, перешедшее к другому игроку, не оставляет прежнего «в сети»', async () => {

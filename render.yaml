@@ -14,8 +14,10 @@ services:
     envVars:
       - key: PORT
         value: "8787"
+      # адрес игрока — из CF-Connecting-IP: перед сервисом Cloudflare и прокси Render, последний адрес в
+      # X-Forwarded-For — прокси, общий для всех игроков (проверка после выкладки: /whoami, docs/DEPLOY.md)
       - key: TRUST_PROXY
-        value: "1"
+        value: "cf"
       # строка подключения к базе (Neon): Render спросит её один раз, при создании сервиса
       - key: DATABASE_URL
         sync: false

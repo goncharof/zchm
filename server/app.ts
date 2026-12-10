@@ -35,8 +35,10 @@ export interface ServerOptions {
   gm?: GmFactory
   /** ограничения частоты запросов (по умолчанию — DEFAULT_LIMITS) */
   limits?: Partial<Limits>
-  /** соединения приходят через свой прокси не с этой машины (Docker, Fly.io) — верить X-Forwarded-For (TRUST_PROXY=1) */
-  trustProxy?: boolean
+  /** соединения приходят через свой прокси не с этой машины — верить его заголовкам: true (TRUST_PROXY=1) — один прокси
+   *  (Docker с Caddy, Fly.io): адрес игрока — последний в X-Forwarded-For; 'cf' (TRUST_PROXY=cf) — перед сервером
+   *  Cloudflare и ещё прокси хостинга (Render): адрес игрока — в CF-Connecting-IP */
+  trustProxy?: boolean | 'cf'
   /** сколько команда ждёт возражений на предложение игрока, мс (server/votes.ts); 0 — срабатывает первое нажатие */
   voteMs?: number
 }
@@ -90,12 +92,17 @@ function gmEventFor(name: CommandName, room: Room, before: GameState, args: unkn
 
 /** Адрес клиента для ограничений частоты. Заголовкам верим только от своего прокси — cloudflared и Caddy на этой
  *  машине (соединение с localhost) или прокси при trustProxy. Последний адрес в X-Forwarded-For дописал сам прокси,
- *  остальные мог прислать клиент; cf-connecting-ip — только когда X-Forwarded-For нет (за Caddy его подделает клиент). */
-export function clientAddr(hs: { address?: string; headers: IncomingHttpHeaders }, trustProxy: boolean): string {
+ *  остальные мог прислать клиент; cf-connecting-ip — только когда X-Forwarded-For нет (за Caddy его подделает клиент).
+ *  trustProxy 'cf' — хостинг за Cloudflare с собственным прокси (Render): последний адрес в X-Forwarded-For там —
+ *  прокси хостинга, один на всех игроков, а первый может прислать клиент; адрес игрока Cloudflare кладёт в
+ *  CF-Connecting-IP и чужое значение этого заголовка затирает. */
+export function clientAddr(hs: { address?: string; headers: IncomingHttpHeaders }, trustProxy: boolean | 'cf'): string {
   const peer = hs.address ?? ''
   if (!trustProxy && !/^(::1$|127\.|::ffff:127\.)/.test(peer)) return peer
+  const cf = String(hs.headers['cf-connecting-ip'] ?? '').trim()
+  if (trustProxy === 'cf' && cf) return cf
   const xff = String(hs.headers['x-forwarded-for'] ?? '').split(',').map((x) => x.trim()).filter(Boolean)
-  return xff.at(-1) ?? (String(hs.headers['cf-connecting-ip'] ?? '').trim() || peer)
+  return xff.at(-1) ?? (cf || peer)
 }
 
 export async function createGameServer(opts: ServerOptions): Promise<GameServer> {
@@ -103,6 +110,9 @@ export async function createGameServer(opts: ServerOptions): Promise<GameServer>
   const serveStatic = opts.staticDir && existsSync(opts.staticDir) ? sirv(opts.staticDir, { etag: true, gzip: true }) : null
   const http = createServer((req, res) => {
     if (req.url === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok'); return }
+    // каким сервер видит адрес того, кто спрашивает: проверка TRUST_PROXY после выкладки (docs/DEPLOY.md) — должен
+    // совпасть с вашим внешним адресом, а не с адресом прокси хостинга
+    if (req.url === '/whoami') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); res.end(clientAddr({ address: req.socket.remoteAddress, headers: req.headers }, opts.trustProxy ?? false)); return }
     if (serveStatic) { serveStatic(req, res, () => { res.statusCode = 404; res.end('not found') }); return }
     res.statusCode = 404
     res.end('not found')

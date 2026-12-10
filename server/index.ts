@@ -39,7 +39,7 @@ const server = await createGameServer({
   storage: databaseUrl ? await pgStorage(databaseUrl) : undefined,
   world: world as unknown as WorldMap,
   gm: aiGmFactory({ providers: buildProvidersFromEnv() }),
-  trustProxy: process.env.TRUST_PROXY === '1',
+  trustProxy: process.env.TRUST_PROXY === 'cf' ? 'cf' : process.env.TRUST_PROXY === '1',
 })
 const chain = server.gm.chain()
 console.log(`Заклятье Чёрного мага: сервер на ${server.url}. Комнаты: ${databaseUrl ? 'в базе (DATABASE_URL)' : 'в файлах'}. Ведущий: ${chain.length ? `${chain.join(' → ')} → сценарный` : 'сценарный (модели ИИ не настроены)'}`)
