@@ -145,7 +145,13 @@ const opened = computed(() => {
       const o = roomOf(pl, e.to)
       if (!o || !seen.has(o.n) || o.n < r.n) continue
       const steps = Math.max(1, Math.round(dist(r, o) / 5))
-      for (let i = 1; i < steps + 1; i++) spot(r.x + ((o.x - r.x) * i) / (steps + 1), r.y + ((o.y - r.y) * i) / (steps + 1), 5)
+      for (let i = 1; i < steps + 1; i++) {
+        const px = r.x + ((o.x - r.x) * i) / (steps + 1), py = r.y + ((o.y - r.y) * i) / (steps + 1)
+        // прямая между номерами может лечь на чужой дом (улица его огибает): над непройденным помещением и вплотную
+        // к нему путь не открывается — иначе в тумане проступали бы его стены и номер
+        if (pl.rooms.some((q) => q.box && !seen.has(q.n) && px > q.box[0] - 0.03 && px < q.box[2] + 0.03 && py > q.box[1] - 0.02 && py < q.box[3] + 0.02)) continue
+        spot(px, py, 5)
+      }
     }
   }
   if (bounds.x1 <= bounds.x0) return { rects, spots, bounds: null }
