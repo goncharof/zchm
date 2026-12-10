@@ -55,6 +55,7 @@ node tools/qa/plan-overlay.mjs <id> [outDir] [--raw]   # план со связ�
 node tools/qa/screens.mjs [url] [outDir]  # при запущенном pnpm dev: проход по экранам в Chrome, скриншоты desktop/mobile в tools/qa/out, отчёт об ошибках и горизонтальной прокрутке
 node tools/qa/offline.mjs [url]           # при pnpm build && pnpm preview --port 5178: проверка игры без сети
 node tools/qa/readme-shots.mjs [url] [outDir]  # при pnpm dev --port 5177: скриншоты для README → docs/img/*.jpg
+node tools/qa/readme-gif.mjs [url] [outFile]   # при pnpm dev --port 5177: анимация одного хода для README → docs/img/turn.gif (кадры склеивает Pillow)
 pnpm qa:book        # обход Книги Жизни ботом: все пути кнопок + сценарный ведущий → tools/qa/out/book-walk.md (после правки разметки)
 ```
 

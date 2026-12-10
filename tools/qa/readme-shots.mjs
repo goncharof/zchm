@@ -33,8 +33,9 @@ const settle = (page) => page.waitForTimeout(400)
 // ---------- компьютер ----------
 {
   const { ctx, page } = await start(DESKTOP)
-  // второе помещение — на плане два просвета в тумане
-  await page.locator('.exits button').first().click()
+  // второе помещение — на плане два просвета в тумане; улица, а не площадь: у площади десять выходов, снимок вышел бы тесным
+  const street = page.locator('.exits button', { hasText: 'улица' }).first()
+  await ((await street.count()) ? street : page.locator('.exits button').first()).click()
   await settle(page)
   // план локации ниже первого экрана — снимок на всю высоту страницы
   await page.setViewportSize({ width: DESKTOP.width, height: await page.evaluate(() => document.documentElement.scrollHeight) })

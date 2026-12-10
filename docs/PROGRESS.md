@@ -37,7 +37,8 @@
 Не закончено:
 1. ~~Документация~~ — записано 2026-12-10: docs/DECISIONS.md, docs/RULES.md (п. 22–24), CLAUDE.md, docs/BOOK_STRUCTURE.md,
    docs/ARCHITECTURE.md.
-2. Витрина: английский раздел README и гифка хода; переснять скриншоты (`node tools/qa/readme-shots.mjs`).
+2. ~~Витрина~~ — сделано 2026-12-10: раздел «In English» в README, анимация хода `docs/img/turn.gif`
+   (`node tools/qa/readme-gif.mjs`), скриншоты пересняты.
 3. `node tools/qa/screens.mjs`: прогон на телефоне один раз остановился на пути к Северному форту (отдельная проверка
    пути проходит) — перепрогнать и, если повторится, разобрать.
 4. После выкладки: `curl https://zchm.onrender.com/whoami` — должен вернуть внешний адрес, а не `10.…`.
@@ -256,7 +257,7 @@
   запуск от пользователя node, сетевая игра); как вывести в сеть — `docs/DEPLOY.md`.
 
 **Проверки**
-- `pnpm test` — 293 тестов, в том числе планы локаций (`tests/plans.test.ts`), в том числе хранение комнат в Postgres (`tests/room-storage.test.ts`, на PGlite), обход книги ботом (`tests/book-walk.test.ts`), дерево этапов и ручная разметка (`tests/tree.test.ts`), сетевая игра на настоящих сокетах (`tests/server.test.ts`), цикл
+- `pnpm test` — 364 теста, в том числе планы локаций (`tests/plans.test.ts`), в том числе хранение комнат в Postgres (`tests/room-storage.test.ts`, на PGlite), обход книги ботом (`tests/book-walk.test.ts`), дерево этапов и ручная разметка (`tests/tree.test.ts`), сетевая игра на настоящих сокетах (`tests/server.test.ts`), цикл
   ИИ-ведущего на имитации модели (`tests/gm.test.ts`), сценарный ведущий (`tests/script.test.ts`), цепочка
   моделей и OpenAI-совместимый адаптер на поддельном потоке (`tests/providers.test.ts`): движок, стор, целостность данных (`tests/data.test.ts`), фазз-тест боя против всего бестиария (`tests/fuzz.test.ts`), регрессии по итогам
   независимого ревью движка (`tests/regressions.test.ts`), сквозной прогон экранов в jsdom (`tests/app.test.ts`).
