@@ -5,7 +5,7 @@
  */
 import { idx } from '@/data'
 import type { BookNode, ParagraphHints } from '@/types'
-import { allNodes, canFightHints, diceKey, gameLimit, gamesPlayed, hasResult, nodeFullText, nodeText, playerText, openNodes, paragraphTree, rollOf, stakeLabel } from '@/game/tree'
+import { allNodes, choicesClosed, canFightHints, diceKey, gameLimit, gamesPlayed, hasResult, nodeFullText, nodeText, playerText, openNodes, paragraphTree, rollOf, stakeLabel } from '@/game/tree'
 import type { Hero } from '@/engine/model'
 import { plural } from '@/ui/format'
 import { REL_GO, isYard, lookAround, secretsIn, type ExitView } from '@/engine/plans'
@@ -148,7 +148,7 @@ export function nodeOffers(loc: string, n: number, node: BookNode, claimed: read
   const g = node.hints?.game
   if (g && gamesPlayed(P, node.id, claimed) < gameLimit(node)) out.push({ label: `🎲 Сыграть в кости${stakeLabel(g)}`, action: { t: 'game', loc, n, id: node.id } })
   const choices = (node.then ?? []).filter((c) => c.on === 'choice')
-  if (!(node.exclusive && choices.some((c) => open.has(c.id)))) {
+  if (!choicesClosed(node, open)) {
     for (const c of choices) if (!open.has(c.id)) out.push({ label: `▸ ${shown(c.label ?? '')}`, action: { t: 'node', loc, n, id: c.id } })
   }
   return out

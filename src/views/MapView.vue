@@ -199,7 +199,8 @@ function enter(locationId: string) {
           <button class="primary" @click="toEncounter">К встрече</button>
         </template>
         <template v-else>
-          <button v-if="current?.locationId" class="primary" @click="enter(current.locationId)">Войти: {{ idx.locationById.get(current.locationId)?.name }}</button>
+          <p v-if="current?.locationId && store.game?.ruined?.includes(current.locationId)" class="small muted">{{ idx.locationById.get(current.locationId)?.name }}: этого места больше нет — войти некуда.</p>
+          <button v-else-if="current?.locationId" class="primary" @click="enter(current.locationId)">Войти: {{ idx.locationById.get(current.locationId)?.name }}</button>
           <p v-else-if="!journey" class="small muted">Партия на дороге. Выберите на карте, куда идти: город или крест.</p>
           <template v-if="journey">
             <p class="small muted" style="margin-top:.6rem">Партия шла сюда: <b>{{ journey.name }}</b> — ещё {{ journey.days }} {{ plural(journey.days, 'день', 'дня', 'дней') }} пути.</p>

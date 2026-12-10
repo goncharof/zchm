@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { idx } from '@/data'
 import type { BookNode } from '@/types'
-import { allNodes, canFightHints, deadlyEffect, diceKey, effectLabel, findNode, gameLimit, gamesPlayed, hasResult, nodeFullText, nodeText, openChoices, openNodes, paragraphTree, parentOf, revealedBy, rollOf, stakeLabel, unresolved } from '@/game/tree'
+import { allNodes, canFightHints, deadlyEffect, diceKey, effectsLabel, findNode, gameLimit, gamesPlayed, hasResult, nodeFullText, nodeText, openChoices, openNodes, paragraphTree, parentOf, revealedBy, rollOf, stakeLabel, unresolved } from '@/game/tree'
 import type { Hero } from '@/engine/model'
 import { isConscious } from '@/engine/character'
 import { GameError } from '@/game/session'
@@ -167,13 +167,15 @@ export class ScriptedGm {
       const parts = [nodeSay(x)]
       // намёк, пока бой этапа не выигран: «Похоже, он что-то охраняет»
       if (x.teaser && !hasResult(P, x.id, room.state.claimed ?? [], 'won')) parts.push(x.teaser)
-      if (done[x.id]) parts.push(`По книге: ${x.effects!.map(effectLabel).join(', ')}. ${done[x.id].join(' ')}`)
+      // тайное последствие (слежка) применяется молча: подписи у него нет
+      const byBook = (label: string, lines: string[]) => (label ? `По книге: ${label}. ${lines.join(' ')}`.trim() : lines.join(' '))
+      if (done[x.id]) parts.push(byBook(effectsLabel(x.effects), done[x.id]))
       else if (x.effects?.length && !(room.state.claimed ?? []).includes(`${P}:${x.id}:fx`)) {
-        const label = x.effects.map(effectLabel).join(', ')
+        const label = effectsLabel(x.effects)
         if (x.effects.some(deadlyEffect)) offers.unshift({ label: `Принять последствия: ${label}`, action: { t: 'effects', loc, n, id: x.id, heroUid: actor?.uid } })
         else {
-          try { parts.push(`По книге: ${label}. ${s.bookEffects(`${P}:${x.id}`, actor?.uid).join(' ')}`) }
-          catch (e) { parts.push(`По книге: ${label}. ${(e as Error).message}`) }
+          try { parts.push(byBook(label, s.bookEffects(`${P}:${x.id}`, actor?.uid))) }
+          catch (e) { parts.push(byBook(label, [(e as Error).message])) }
         }
       }
       return parts.filter(Boolean).join('\n\n')
@@ -266,8 +268,10 @@ export class ScriptedGm {
     // партия ушла с места прошлой сцены: «осмотреться» её больше не повторяет
     room.script = { ...room.script, locationId: null, n: null, scene: undefined }
     const here = room.world?.nodes.find((x) => x.id === room.state.worldNodeId)
-    const offers: Offer[] = !enc.length && here?.locationId ? [{ label: `🚪 Войти: ${here.name}`, action: { t: 'enter' } }] : []
-    this.say(room, `${ev.text}${enc.length ? '' : here?.locationId ? ' Куда дальше? Войдите в локацию или выберите путь на карте.' : ' Куда дальше? Выберите путь на карте.'}`, offers)
+    // локации может уже не быть (затоплена, рухнула — последствие книги): войти в неё не предлагаем
+    const open = !!here?.locationId && !room.state.ruined?.includes(here.locationId)
+    const offers: Offer[] = !enc.length && open ? [{ label: `🚪 Войти: ${here!.name}`, action: { t: 'enter' } }] : []
+    this.say(room, `${ev.text}${enc.length ? '' : open ? ' Куда дальше? Войдите в локацию или выберите путь на карте.' : ' Куда дальше? Выберите путь на карте.'}`, offers)
     for (const n of enc) this.presentParagraph(room, 'doroga', n)
   }
 
@@ -872,7 +876,7 @@ export class ScriptedGm {
           const cells = goal && room.world && node ? shortestRoute(room.world, node.id, goal.id)?.days ?? 0 : 0
           const offers: Offer[] = [
             ...(goal ? [{ label: `🧭 Продолжить путь: ${goal.name} (${cellsWord(cells)})`, action: { t: 'travel', to: goal.id } as ScriptAction }] : []),
-            ...(node?.locationId ? [{ label: `🚪 Войти: ${node.name}`, action: { t: 'enter' } as ScriptAction }] : []),
+            ...(node?.locationId && !room.state.ruined?.includes(node.locationId) ? [{ label: `🚪 Войти: ${node.name}`, action: { t: 'enter' } as ScriptAction }] : []),
           ]
           this.say(room, `Куда дальше? ${goal ? `Вы шли в «${goal.name}» — ещё ${cellsWord(cells)}. ` : ''}Выберите путь на карте или напишите, куда идти: «идём в …».`, offers)
           return

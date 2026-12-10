@@ -401,13 +401,23 @@ def check_tree(tree, text, ctx, ns):
         if n.get('passWith') and n['passWith'] not in items['item']:
             errs.append(f'{where}: нет предмета {n["passWith"]}')
         for e in n.get('effects', []):
-            kinds = set(e) & {'lives', 'xp', 'coins', 'companion', 'strip'}
+            kinds = set(e) & {'lives', 'xp', 'coins', 'companion', 'strip', 'weapon', 'armor', 'leave', 'stalker'}
             lives = e.get('lives')
             bad_lives = 'lives' in e and not (isinstance(lives, int) or lives in ('death', 'half', 'full') or (isinstance(lives, dict) and len(lives) == 1 and set(lives) <= {'dice', 'heal', 'set'}))
-            if len(kinds) != 1 or bad_lives or set(e) - {'lives', 'xp', 'coins', 'companion', 'strip', 'who', 'battles'} or e.get('who', 'actor') not in ('actor', 'each'):
+            # пропажа оружия (одно на партию — who: party) и доспехов, выход из локации (to — другая локация, ruin — этой
+            # больше нет), монстр, идущий по следам
+            bad_new = (('weapon' in e and e['weapon'] not in ('held', 'best', 'any')) or ('armor' in e and e['armor'] != 'all')
+                       or ('leave' in e and (e['leave'] is not True or e.get('ruin', True) is not True))
+                       or ('stalker' in e and not (isinstance(e.get('count', 1), int) and e.get('count', 1) >= 1)))
+            who_ok = ('actor', 'each', 'party') if 'weapon' in e else ('actor', 'each')
+            if len(kinds) != 1 or bad_lives or bad_new or set(e) - {'lives', 'xp', 'coins', 'companion', 'strip', 'weapon', 'armor', 'leave', 'stalker', 'who', 'battles', 'to', 'ruin', 'count'} or e.get('who', 'actor') not in who_ok:
                 errs.append(f'{where}: последствие {e}')
             elif 'companion' in e and e['companion'] not in monsters:
                 errs.append(f'{where}: нет монстра-спутника {e["companion"]}')
+            elif 'stalker' in e and e['stalker'] not in monsters:
+                errs.append(f'{where}: нет монстра {e["stalker"]}')
+            elif 'leave' in e and e.get('to') is not None and e['to'] not in ctx.get('locations', ()):
+                errs.append(f'{where}: нет локации {e["to"]}')
         if n.get('action') not in (None, 'final-duel', 'fountain'):
             errs.append(f'{where}: неизвестное действие {n["action"]}')
         if 'goto' in n and n['goto'] not in ns:
@@ -467,6 +477,7 @@ def apply_trees(locations, raw, issues):
     with open(OVERRIDES, encoding='utf-8') as f:
         overridden = set(json.load(f))
     by_id = {l['id']: l for l in locations}
+    ctx['locations'] = set(by_id)
     for fname in sorted(os.listdir(BOOK_DIR)):
         if not fname.endswith('.json'):
             continue

@@ -114,15 +114,20 @@ export function revealedBy(root: BookNode, place: string, claimed: readonly stri
   return openNodes(root, place, claimed.includes(mark) ? claimed : [...claimed, mark]).filter((n) => !before.has(n.id))
 }
 
+/** У exclusive-этапа выбор один: варианты закрыты, как только выбран один из них — или открыт соседний этап по отметке
+ *  другого помещения («если с вами рыцарь смерти» — он сам открывает сундук, и загадку уже не отгадывают) */
+export function choicesClosed(n: BookNode, open: ReadonlySet<string>): boolean {
+  return !!n.exclusive && (n.then ?? []).some((c) => (c.on === 'choice' || (typeof c.on === 'object' && 'mark' in c.on)) && open.has(c.id))
+}
+
 /** Варианты выбора, которые сейчас можно сделать: дети открытых этапов с on: choice, ещё не выбранные
- *  (у exclusive-этапа — пока не выбран ни один) */
+ *  (у exclusive-этапа — пока не выбран ни один, choicesClosed) */
 export function openChoices(root: BookNode, place: string, claimed: readonly string[] = []): BookNode[] {
   const open = openNodes(root, place, claimed)
   const ids = new Set(open.map((n) => n.id))
   return open.flatMap((n) => {
-    const choices = (n.then ?? []).filter((c) => c.on === 'choice')
-    if (n.exclusive && choices.some((c) => ids.has(c.id))) return []
-    return choices.filter((c) => !ids.has(c.id))
+    if (choicesClosed(n, ids)) return []
+    return (n.then ?? []).filter((c) => c.on === 'choice' && !ids.has(c.id))
   })
 }
 
@@ -206,9 +211,19 @@ export function effectLabel(e: BookEffect): string {
     if (v === 'all') return `все деньги${each}`
     return `${v < 0 ? '−' : '+'}${Math.abs(v)} ${plural(Math.abs(v), 'монета', 'монеты', 'монет')}${each}`
   }
+  if ('weapon' in e) return e.weapon === 'held' ? `оружие в руках ломается${each}` : e.weapon === 'best' ? 'пропадает лучшее оружие (кроме волшебного)' : 'минус одно оружие (не волшебное)'
+  if ('armor' in e) return `пропадают доспехи${each}`
+  if ('leave' in e) {
+    const to = e.to ? idx.locationById.get(e.to)?.name : undefined
+    return `${e.ruin ? 'этого места больше нет, ' : ''}партия оказывается ${to ? `у локации «${to}»` : 'снаружи'}`
+  }
+  // слежка — тайна: ни кнопка, ни журнал о ней не говорят
+  if ('stalker' in e) return ''
   const m = idx.monsterById.get(e.companion)
   return `спутник: ${m?.name ?? e.companion} на ${e.battles ?? 3} ${plural(e.battles ?? 3, 'бой', 'боя', 'боёв')}`
 }
+/** Последствия этапа одной строкой для кнопки и рассказа; тайные (слежка) в неё не попадают */
+export const effectsLabel = (list: readonly BookEffect[] = []): string => list.map(effectLabel).filter(Boolean).join(', ')
 
 /** Сколько раз соперник этапа играет в кости: столько, сколько сказано в разметке; иначе один раз, если итог открывает
  *  исходы ok/fail, и сколько угодно, если ставка применяется сразу (ХАУСРУЛ, GameSession.diceGame) */

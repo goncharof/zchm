@@ -448,6 +448,7 @@ export class GameSession {
   enterLocation(locationId: string): void {
     if (!idx.locationById.has(locationId)) throw new GameError('Нет такой локации')
     this.noFight()
+    if (this.state.ruined?.includes(locationId)) throw new GameError(`${idx.locationById.get(locationId)!.name}: этого места больше нет — войти некуда`)
     // войти можно туда, где стоит партия на карте (ведущий в одиночной игре — куда угодно)
     if (this.world && this.state.worldNodeId && !this.state.gmMode) {
       const node = this.world.nodes.find((n) => n.id === this.state.worldNodeId)
@@ -747,7 +748,19 @@ export class GameSession {
     // плата за выбранный вариант («Купить артефакт за 200 монет») без нужной суммы не проходит — и отметка не ставится;
     // кража и побор («украл у вас 20 монет») забирают, сколько есть
     const paid = node.on === 'choice'
+    // оружие, которое можно отнять или сломать: не волшебное (артефакт потерять нельзя) и не стрелы с дротиками
+    const plain = (h: Hero) => h.inventory.filter((x) => x.kind === 'weapon' && !['ammo', 'dart'].includes(idx.weapon(x.ref).group))
+    const held = (h: Hero) => (['rightHand', 'leftHand', 'ranged'] as EquipSlot[]).map((s) => h.inventory.find((x) => x.uid === h.equipment[s])).find((x) => x?.kind === 'weapon')
+    const pickWeapon = (e: Extract<BookEffect, { weapon: string }>, from: Hero[]): { h: Hero; x: Hero['inventory'][number] } | undefined => {
+      if (e.weapon === 'held') { const h = from[0]; const x = h && held(h); return x ? { h, x } : undefined }
+      const all = from.flatMap((h) => plain(h).map((x) => ({ h, x })))
+      const price = (x: Hero['inventory'][number]) => idx.weapon(x.ref).price
+      return all.sort((a, b) => (e.weapon === 'best' ? price(b.x) - price(a.x) : price(a.x) - price(b.x)))[0]
+    }
+    const weaponTargets = (e: Extract<BookEffect, { weapon: string }>): Hero[][] => (e.who === 'party' ? [alive] : e.who === 'each' ? alive.map((h) => [h]) : actor ? [[actor]] : [])
     for (const e of paid ? node.effects : []) {
+      // выбранный вариант «отдать оружие» без оружия не проходит — как плата без монет
+      if ('weapon' in e && e.weapon === 'any' && !weaponTargets(e).some((g) => pickWeapon(e, g))) throw new GameError('Отдать нечего: подходящего оружия нет')
       if (!('coins' in e) || typeof e.coins !== 'number' || e.coins >= 0) continue
       const poor = targets(e).find((h) => h.money < -e.coins)
       if (poor) throw new GameError(`У ${poor.name} не хватает монет`)
@@ -776,6 +789,37 @@ export class GameSession {
           this.adjustMoney(h.uid, delta)
           out.push(`${h.name}: ${delta >= 0 ? '+' : '−'}${Math.abs(delta)} ${plural(Math.abs(delta), 'монета', 'монеты', 'монет')} (всего ${h.money}).`)
         }
+      } else if ('weapon' in e) {
+        for (const group of weaponTargets(e)) {
+          const hit = pickWeapon(e, group)
+          if (!hit) { if (e.weapon === 'held' && group[0]) out.push(`${group[0].name}: волшебное оружие цело, другого в руках нет.`); continue }
+          const name = inv.entryName(hit.x, idx)
+          inv.removeFromInventory(hit.h, hit.x.uid, 1)
+          out.push(e.weapon === 'held' ? `${hit.h.name}: ${name} ломается.` : `${hit.h.name} остаётся без оружия: ${name}.`)
+        }
+      } else if ('armor' in e) {
+        for (const h of who) {
+          const worn = h.inventory.filter((x) => x.kind === 'armor')
+          for (const x of worn) inv.removeFromInventory(h, x.uid, x.qty)
+          if (worn.length) out.push(`${h.name} остаётся без доспехов.`)
+        }
+      } else if ('leave' in e) {
+        // встреча в пути не локация: уходить неоткуда
+        if (loc !== 'doroga') {
+          const name = idx.locationById.get(loc)?.name ?? loc
+          if (e.ruin && !this.state.ruined?.includes(loc)) (this.state.ruined ??= []).push(loc)
+          if (this.state.locationId === loc) this.leaveLocation()
+          const node = e.to ? this.world?.nodes.find((x) => x.locationId === e.to) : undefined
+          if (node) {
+            this.state.worldNodeId = node.id
+            this.state.seenNodes = [...new Set([...(this.state.seenNodes ?? []), node.id])]
+            delete this.state.journey
+          }
+          out.push(`${e.ruin ? `«${name}»: этого места больше нет. ` : ''}Партия оказывается ${node ? `у локации «${node.name}»` : `снаружи: ${name} позади`}.`)
+        }
+      } else if ('stalker' in e) {
+        // тайное последствие: в журнал и игрокам ничего не идёт, монстр объявится в первом же бою (startEncounter)
+        ;(this.state.stalkers ??= []).push({ monsterId: e.stalker, count: e.count ?? 1 })
       } else {
         this.addCompanion(e.companion, e.battles ?? 3)
         out.push(`К партии присоединяется ${effectLabel(e).replace(/^спутник: /, '')}.`)
@@ -869,6 +913,18 @@ export class GameSession {
     specs = this.specs(specs)
     const at = place == null ? undefined : this.bookPlace(place)
     if (this.combat && !this.combat.finished) throw new GameError('Бой уже идёт')
+    // те, кто шёл по следам партии (последствие книги «в первом же бою нападает на вас»), вступают в этот бой
+    const joined: string[] = []
+    const waiting: NonNullable<GameState['stalkers']> = []
+    for (const st of this.state.stalkers ?? []) {
+      const total = specs.reduce((sum, x) => sum + x.count, 0)
+      const same = specs.find((x) => x.monsterId === st.monsterId)
+      // не помещается в бой (предел числа врагов) — подождёт следующего
+      if (!idx.monsterById.has(st.monsterId) || total + st.count > MAX_FOES || (!same && specs.length >= 10)) { waiting.push(st); continue }
+      if (same) same.count += st.count
+      else specs.push({ monsterId: st.monsterId, count: st.count })
+      joined.push(idx.monster(st.monsterId).name)
+    }
     // прошлый бой окончен, но не закрыт: сначала подвести его итог (подобрать стрелы, засчитать бой спутникам, снять статусы)
     if (this.combat) this.endCombat()
     // бой — партия уже не у прилавка: купленное могло побывать в деле, назад его не берут
@@ -888,7 +944,9 @@ export class GameSession {
       state.allies.push(ally)
     }
     this.state.combat = state
+    if (this.state.stalkers) { if (waiting.length) this.state.stalkers = waiting; else delete this.state.stalkers }
     this.logAll(entries)
+    if (joined.length) this.log(`${joined.join(', ')}: шёл по следам партии — и нападает вместе с остальными.`)
     if (this.state.companions.length) this.log(`Вместе с героями сражаются: ${this.state.companions.map((c) => c.name).join(', ')}.`)
   }
   private requireCombat(): CombatState {

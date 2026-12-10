@@ -20,7 +20,7 @@ import { idx } from '@/data'
 idx.planById.clear()
 import world from '@/data/world.json'
 import type { BookNode, WorldMap } from '@/types'
-import { allNodes, canFightHints, diceKey, findNode, gameHasOutcomes, nodeFullText, openNodes, paragraphTree, parentOf, rollOf } from '@/game/tree'
+import { allNodes, canFightHints, choicesClosed, diceKey, findNode, gameHasOutcomes, nodeFullText, openNodes, paragraphTree, parentOf, rollOf } from '@/game/tree'
 import { blankGame } from '@/game/session'
 import { checkEnd } from '@/engine/combat'
 import { seededRng, setRng } from '@/engine/dice'
@@ -72,7 +72,7 @@ function moves(tree: BookNode, P: string, claimed: readonly string[], external: 
       for (let r = 1; r <= d.sides; r++) add(`${P}:${diceKey(n)}:roll=${r}`, n.id)
     }
     const kids = (n.then ?? []).filter((c) => c.on === 'choice')
-    if (loose || !(n.exclusive && kids.some((c) => ids.has(c.id)))) for (const c of kids) if (!ids.has(c.id)) add(`${P}:${c.id}:open`, c.id)
+    if (loose || !choicesClosed(n, ids)) for (const c of kids) if (!ids.has(c.id)) add(`${P}:${c.id}:open`, c.id)
   }
   for (const m of external) add(m, '')
   return out
@@ -185,7 +185,11 @@ export function integrity(tree: BookNode, locId: string, push: (f: Omit<Finding,
     for (const m of n.hints?.monsters ?? []) if (!MONSTER(m)) err(`нет монстра «${m}»`)
     for (const m of n.npcs ?? []) if (/^[a-z0-9-]+$/.test(m) && !MONSTER(m)) err(`npcs: нет монстра «${m}»`)
     for (const it of n.hints?.items ?? []) if (!ITEM[it.kind]?.(it.id)) err(`нет вещи ${it.kind} «${it.id}»`)
-    for (const e of n.effects ?? []) if ('companion' in e && !MONSTER(e.companion)) err(`спутник: нет монстра «${e.companion}»`)
+    for (const e of n.effects ?? []) {
+      if ('companion' in e && !MONSTER(e.companion)) err(`спутник: нет монстра «${e.companion}»`)
+      if ('stalker' in e && !MONSTER(e.stalker)) err(`слежка: нет монстра «${e.stalker}»`)
+      if ('leave' in e && e.to && !idx.locationById.has(e.to)) err(`переход: нет локации «${e.to}»`)
+    }
     if (repeatOption(tree, n) && n.then?.length) err('у исхода броска «на каждый» есть этапы-дети — они не откроются')
   }
 }

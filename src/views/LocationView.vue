@@ -39,6 +39,10 @@ const activeHeroes = computed(() => store.heroes.filter((h) => !h.status.dead))
 /** этапы параграфа (src/game/tree.ts): у параграфа без выбора — один этап */
 const nodes = computed(() => (paragraph.value ? allNodes(paragraphTree(paragraph.value)) : []))
 const staged = computed(() => nodes.value.length > 1)
+/** партия не в этой локации: её вынесло наружу последствие книги («приходите в себя на поляне») или страницу открыли
+ *  со стороны; gone — локации больше нет (затоплена, рухнула) */
+const away = computed(() => props.id !== 'doroga' && !tools.value && !!store.game && store.game.locationId !== props.id)
+const gone = computed(() => !!store.game?.ruined?.includes(props.id))
 /** этап с фонтаном открыт (в Крепости короля назгулов из него пьют, только сказав стражу, зачем пришли) */
 const fountainOpen = computed(() => !!paragraph.value && openNodes(paragraphTree(paragraph.value), `${props.id}:${paragraph.value.n}`, store.game?.claimed ?? []).some((n) => n.action === 'fountain'))
 const isFinal = computed(() => props.id === 'zamok-chernogo-maga' && current.value === 13)
@@ -254,13 +258,15 @@ function open(n: number) {
 /** встреча в пути, на которой стоит партия: открывается сама, без номеров */
 const roadNext = () => (props.id === 'doroga' && !tools.value ? store.game?.pendingRoad[0] ?? 0 : 0)
 onMounted(async () => {
-  if (store.game && store.game.locationId !== props.id && props.id !== 'doroga' && store.worldNode?.locationId === props.id) await store.enterLocation(props.id)
+  if (store.game && store.game.locationId !== props.id && props.id !== 'doroga' && store.worldNode?.locationId === props.id && !gone.value) await store.enterLocation(props.id)
   const p = Number(route.query.p) || roadNext()
   if (p) open(p)
 })
 // по плану текст показывает то помещение, где партия стоит (в сетевой игре её ведёт любой из игроков)
 watch([walk, room, hideText], () => {
   if (!walk.value || hideText.value) return
+  // партию вынесло из локации последствием книги: параграф остаётся на экране — исход ещё читают
+  if (away.value && current.value !== null) return
   if (current.value === room.value) return
   current.value = room.value
   revealed.value = false
@@ -357,18 +363,23 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
       <router-link class="btn small danger" to="/combat">На экран боя</router-link>
     </div>
     <div v-if="notes.length" class="card tight small"><b>Напоминание:</b> {{ notes.join(' ') }}</div>
+    <div v-if="away && paragraph" class="card tight row between">
+      <span>{{ gone ? `${loc.name}: этого места больше нет.` : 'Партия снаружи: локация позади.' }} Дальше — по карте.</span>
+      <router-link class="btn small primary" to="/map"><MapIcon :size="15" aria-hidden="true" />К карте</router-link>
+    </div>
     <div v-if="id === 'doroga' && tools && store.game?.pendingRoad.length" class="card tight row">
       <b>Встречи в пути:</b>
       <button v-for="(n, i) in store.game.pendingRoad" :key="i" class="small" @click="open(n)">§ {{ n }}</button>
     </div>
-    <div v-if="!here" class="card">
-      <p>Партия не в этой локации. Войти можно с карты, когда партия до неё дойдёт.</p>
+    <!-- партию только что вынесло наружу последствием книги: параграф с исходом остаётся на экране -->
+    <div v-if="!here && !(away && paragraph)" class="card">
+      <p>{{ gone ? `${loc.name}: этого места больше нет — войти некуда.` : 'Партия не в этой локации. Войти можно с карты, когда партия до неё дойдёт.' }}</p>
       <router-link class="btn" to="/map"><MapIcon :size="16" aria-hidden="true" />К карте</router-link>
     </div>
     <!-- телефон: сначала текст и действия параграфа, под ними — куда идти дальше, затем план -->
     <div v-else class="loc-layout" :class="{ 'chat-first': hideText || walk, road: roadPlayer }">
       <div v-if="!roadPlayer" class="loc-nums">
-        <div v-if="walk" class="card tight">
+        <div v-if="walk && !away" class="card tight">
           <p style="margin:0 0 .5rem"><b>{{ hereTitle }}</b> {{ around }} <HintTip label="Как ходить по локации">Идти можно в соседнее помещение или вернуться в пройденное. План открывается по мере пути; кольца на нём — выходы отсюда, их тоже можно нажимать.</HintTip></p>
           <div class="row exits">
             <button v-for="e in exits" :key="e.to" class="small" :class="{ ghost: e.known, hot: hotExit === e.to }" @click="go(e.to)" @mouseenter="hot(e.to)" @mouseleave="hot(null)" @focus="hot(e.to)" @blur="hot(null)">{{ REL_GO[e.rel] }}: {{ e.what }}<span v-if="e.known && !isYard(e.to)"> · § {{ e.to }}</span></button>

@@ -4,7 +4,7 @@ import { Check, Dices, KeyRound, Megaphone } from 'lucide-vue-next'
 import type { BookNode, Paragraph } from '@/types'
 import type { EncounterSpec } from '@/engine/combat'
 import { idx } from '@/data'
-import { canFightHints, deadlyEffect, diceKey, effectLabel, gameLimit, gamesPlayed, hasResult, nodeText, openNodes, paragraphTree, playerText, rollOf } from '@/game/tree'
+import { canFightHints, choicesClosed, deadlyEffect, diceKey, effectsLabel, gameLimit, gamesPlayed, hasResult, nodeText, openNodes, paragraphTree, playerText, rollOf } from '@/game/tree'
 import { useGameStore } from '@/stores/game'
 import ParagraphActions from './ParagraphActions.vue'
 import DieFace from './DieFace.vue'
@@ -62,9 +62,8 @@ function hints(n: BookNode) {
   return h
 }
 function choices(n: BookNode): BookNode[] {
-  const kids = (n.then ?? []).filter((c) => c.on === 'choice')
-  if (n.exclusive && kids.some((c) => openIds.value.has(c.id))) return []
-  return kids.filter((c) => !openIds.value.has(c.id))
+  if (choicesClosed(n, openIds.value)) return []
+  return (n.then ?? []).filter((c) => c.on === 'choice' && !openIds.value.has(c.id))
 }
 async function choose(c: BookNode) {
   // последствия выбранного варианта (плата, урон) — сразу; не хватило монет — вариант не открывается
@@ -98,7 +97,8 @@ const teaser = (n: BookNode) => n.teaser && !hasResult(P.value, n.id, claimed.va
 const passHolder = (n: BookNode) => n.passWith && !hasResult(P.value, n.id, claimed.value, 'ok')
   ? store.heroes.find((h) => !h.status.dead && h.inventory.some((e) => e.kind === 'item' && e.ref === n.passWith)) : undefined
 const effectsDone = (n: BookNode) => claimed.value.includes(`${place(n)}:fx`)
-const effects = (n: BookNode) => (n.effects ?? []).map(effectLabel).join(', ')
+/** последствия словами; тайные (слежка) в подпись не попадают — у этапа с одними тайными подписи нет */
+const effects = (n: BookNode) => effectsLabel(n.effects)
 const lastEffects = ref<Record<string, string>>({})
 async function applyEffects(n: BookNode) {
   const lines = await store.bookEffects(place(n), props.heroUid)
@@ -125,10 +125,10 @@ async function readAloud(n: BookNode) {
     <p v-if="teaser(n)" class="small muted" style="font-style:italic">{{ say(n.teaser) }}</p>
     <div v-if="n.npcs?.length" class="row" style="margin-top:.3rem"><span v-for="x in n.npcs" :key="x" class="badge">{{ npcName(x) }}</span></div>
     <ParagraphActions :hints="hints(n)" :hero-uid="heroUid" :place="place(n)" @fight="(s) => emit('fight', s, place(n))" />
-    <div v-if="passHolder(n) || n.effects?.length || n.goto !== undefined" class="row" style="margin-top:.45rem">
+    <div v-if="passHolder(n) || effects(n) || n.goto !== undefined" class="row" style="margin-top:.45rem">
       <button v-if="passHolder(n)" class="small" @click="store.bookMark(place(n), 'ok')"><KeyRound :size="15" aria-hidden="true" />Открыть: {{ idx.itemById.get(n.passWith!)?.name }} ({{ passHolder(n)!.name }})</button>
-      <button v-if="n.effects?.length && !effectsDone(n)" class="small danger" @click="applyEffects(n)">Последствия: {{ effects(n) }}</button>
-      <span v-else-if="n.effects?.length" class="small muted">Последствия применены: {{ lastEffects[n.id] ?? effects(n) }}</span>
+      <button v-if="effects(n) && !effectsDone(n)" class="small danger" @click="applyEffects(n)">Последствия: {{ effects(n) }}</button>
+      <span v-else-if="effects(n)" class="small muted">Последствия применены: {{ lastEffects[n.id] || effects(n) }}</span>
       <button v-if="n.goto !== undefined" class="small" @click="emit('goto', n.goto!)">Перейти в помещение {{ n.goto }} →</button>
     </div>
     <div v-if="n.dice" class="row" style="margin-top:.45rem">

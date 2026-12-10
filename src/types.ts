@@ -268,6 +268,15 @@ export type BookEffect =
   | { xp: number; who?: 'actor' | 'each' }
   | { coins: number | 'half' | 'third' | 'all'; who?: 'actor' | 'each' }
   | { companion: string; battles?: number }
+  /** пропадает оружие: held — то, что в руках (ломается при ударе), best — лучшее, any — какое-нибудь одно (отдают то,
+   *  что не жалко); who: party — одно на всю партию. Волшебное оружие (артефакт) не трогают: его нельзя потерять */
+  | { weapon: 'held' | 'best' | 'any'; who?: 'actor' | 'each' | 'party' }
+  /** пропадают доспехи — все, кроме артефактов */
+  | { armor: 'all'; who?: 'actor' | 'each' }
+  /** партия оказывается снаружи локации; to — у другой локации (её id), ruin — локации после этого больше нет */
+  | { leave: true; to?: string; ruin?: true }
+  /** монстр идёт по следам партии и нападает в первом же бою; игрокам об этом не говорят */
+  | { stalker: string; count?: number }
 
 /** Этап параграфа (docs/BOOK_STRUCTURE.md, разделы 3 и 7) */
 export interface BookNode {
