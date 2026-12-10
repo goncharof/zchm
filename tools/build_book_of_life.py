@@ -13,7 +13,7 @@ Known quirks of the original book handled here:
 """
 import json, os, re, sys, statistics
 import pypdfium2 as pdfium
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageOps
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import slug, clean_text
@@ -80,6 +80,17 @@ def crop_plan(page, img_path, scale=2.0):
                               min(bitmap.width, bbox[2] + pad), min(bitmap.height, bbox[3] + pad)))
     if bitmap.width > 1600:
         bitmap = bitmap.resize((1600, int(bitmap.height * 1600 / bitmap.width)), Image.LANCZOS)
+    # картинка уже лежит и отличается только шумом сжатия (страница PDF рисуется не бит в бит) — не переписываем:
+    # иначе каждая сборка данных меняла бы файл, а с ним пришлось бы поднимать кэш в public/sw.js
+    if os.path.exists(img_path):
+        try:
+            old = Image.open(img_path).convert('L')
+            if old.size == bitmap.size:
+                diff = ImageChops.difference(old, bitmap.convert('L')).point(lambda v: 255 if v > 48 else 0)
+                if diff.getbbox() is None:
+                    return bitmap.size
+        except OSError:
+            pass
     bitmap.save(img_path, 'JPEG', quality=85, optimize=True)
     return bitmap.size
 
