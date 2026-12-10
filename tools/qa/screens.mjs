@@ -94,6 +94,9 @@ async function run(label, viewport, touch = false) {
   await page.getByRole('checkbox', { name: 'режим ведущего' }).check()
   // встреча в пути могла начать бой сама (по книге монстры нападают): пока он идёт, партия не тронется — ведущий его прерывает
   await page.goto(BASE + '#/combat')
+  // экран боя грузится лениво: ждём его кнопку «Ещё», а не считаем сразу — иначе начатый засадой бой останется,
+  // и партия дальше не тронется
+  await page.locator('.cb-more').waitFor({ timeout: 2500 }).catch(() => {})
   if (await page.locator('.cb-more').count()) {
     await page.locator('.cb-more').click()
     await page.getByRole('button', { name: 'Прервать' }).click()
