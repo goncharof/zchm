@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Dices, KeyRound } from 'lucide-vue-next'
+import { Check, Dices, KeyRound, Megaphone } from 'lucide-vue-next'
 import type { BookNode, Paragraph } from '@/types'
 import type { EncounterSpec } from '@/engine/combat'
 import { idx } from '@/data'
@@ -26,7 +26,9 @@ const repeatRoll = ref<Record<string, number>>({})
 const rollSeq = ref(0)
 /** этапы, где бой уже начат сам (нападение по книге) — за этот показ параграфа второй раз не начинается */
 const ambushed = ref(new Set<string>())
-watch(P, () => { repeatRoll.value = {}; ambushed.value = new Set() })
+/** этапы, которые живой ведущий уже прочитал игрокам (кнопка «Прочитать игрокам») */
+const read = ref(new Set<string>())
+watch(P, () => { repeatRoll.value = {}; ambushed.value = new Set(); read.value = new Set() })
 
 const place = (n: BookNode) => `${P.value}:${n.id}`
 /** текст книги на экране: игрокам — без номеров бутылок (герои не знают, что в бутылке), ведущему — как в книге */
@@ -54,7 +56,8 @@ function head(n: BookNode): string {
 function hints(n: BookNode) {
   let h = n.hints
   if (h && hasResult(P.value, n.id, claimed.value, 'won')) h = { ...h, monsters: [] }
-  if (h && hasResult(P.value, n.id, claimed.value, 'ok')) h = { ...h, luck: [] }
+  // ХАУСРУЛ: проверка удачи этапа — одна на партию: неудача так же окончательна, как удача (её исход уже открыт)
+  if (h && hasResult(P.value, n.id, claimed.value, 'ok', 'fail')) h = { ...h, luck: [] }
   if (h?.game && gamesPlayed(P.value, n.id, claimed.value) >= gameLimit(n)) h = { ...h, game: undefined }
   return h
 }
@@ -102,12 +105,23 @@ async function applyEffects(n: BookNode) {
   if (lines) lastEffects.value = { ...lastEffects.value, [n.id]: lines.join(' ') }
 }
 const npcName = (x: string) => idx.monsterById.get(x)?.name ?? x
+/** тайные пометки этапа (содержимое сундука, «на самом деле…») — их видит только ведущий */
+const secret = (n: BookNode) => (store.gmTools ? n.text.filter((x) => x.gm).map((x) => x.t.trim()).filter(Boolean) : [])
+/** живой ведущий в сетевой игре: текст этапа уходит игрокам репликой ведущего — без тайных пометок и номеров бутылок */
+const canRead = computed(() => store.online && store.gmTools)
+async function readAloud(n: BookNode) {
+  if (await store.sendChat(playerText(nodeText(n)), false, true)) read.value = new Set([...read.value, n.id])
+}
 </script>
 
 <template>
   <div v-for="n in open" :key="n.id" :class="{ stage: n.on !== 'enter' }">
     <div v-if="head(n)" class="stage-head">{{ say(head(n)) }}</div>
     <p v-if="nodeText(n)" class="paragraph-text">{{ say(nodeText(n)) }}</p>
+    <div v-if="canRead && nodeText(n)" class="row" style="margin-top:.35rem">
+      <button class="small" :class="{ ghost: read.has(n.id) }" @click="readAloud(n)"><component :is="read.has(n.id) ? Check : Megaphone" :size="15" aria-hidden="true" />{{ read.has(n.id) ? 'Прочитано — ещё раз' : 'Прочитать игрокам' }}</button>
+    </div>
+    <p v-for="(t, i) in secret(n)" :key="`s${i}`" class="gm-secret"><b>Тайное.</b> {{ t }}</p>
     <p v-if="teaser(n)" class="small muted" style="font-style:italic">{{ say(n.teaser) }}</p>
     <div v-if="n.npcs?.length" class="row" style="margin-top:.3rem"><span v-for="x in n.npcs" :key="x" class="badge">{{ npcName(x) }}</span></div>
     <ParagraphActions :hints="hints(n)" :hero-uid="heroUid" :place="place(n)" @fight="(s) => emit('fight', s, place(n))" />
@@ -143,4 +157,7 @@ const npcName = (x: string) => idx.monsterById.get(x)?.name ?? x
 /* выбранная ветка — строка Книги: её шрифтом */
 .stage-head { font-family: var(--font-book); font-size: 1.04rem; font-weight: 700; color: var(--ink); margin-bottom: .3rem; }
 .stage-choices { display: flex; flex-direction: column; gap: .35rem; margin-top: .6rem; }
+/* тайная пометка книги — только ведущему: не на свитке, с жёлтой чертой */
+.gm-secret { margin: .45rem 0 0; padding: .4rem .6rem; border-left: 3px solid var(--note); background: rgba(215, 197, 106, .08); font-family: var(--font-book); font-size: 1rem; line-height: 1.5; color: var(--ink); }
+.gm-secret b { font-family: var(--font-body, inherit); font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--note); }
 </style>

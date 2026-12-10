@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import LogPanel from '@/components/LogPanel.vue'
 import GmPanel from '@/components/GmPanel.vue'
+import GmBook from '@/components/GmBook.vue'
+import { idx } from '@/data'
+import { roomOf } from '@/engine/plans'
 import { computed } from 'vue'
 import { Swords } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
@@ -16,6 +19,12 @@ const base = import.meta.env.BASE_URL
 const liveGm = computed(() => store.room?.gm === 'human' && !!store.room.me.isHost)
 // план целиком — только ведущему: игроки открывают его по мере пути на экране локации
 const plan = computed(() => (liveGm.value && store.location?.plan ? base + store.location.plan : null))
+/** где на плане стоит партия — кольцо поверх картинки (доли ширины и высоты) */
+const spot = computed(() => {
+  const pl = store.location ? idx.planById.get(store.location.id) : undefined
+  const r = pl ? roomOf(pl, store.game?.room) : undefined
+  return r ? { left: `${r.x * 100}%`, top: `${r.y * 100}%` } : null
+})
 /** у игрока есть свой герой */
 const hasHero = computed(() => !!store.room?.me.heroUids.length)
 /** боковая колонка: пульт ведущего и журнал; пока в ней пусто, чат занимает всю ширину */
@@ -43,7 +52,8 @@ const side = computed(() => liveGm.value || !!store.game?.log.length)
           <router-link class="btn small" :to="store.room?.me.isHost ? '/' : '/party'">{{ store.room?.me.isHost ? 'На главную' : 'Партия' }}</router-link>
         </template>
       </div>
-      <GmChat class="table-chat" height="62vh" />
+      <GmBook v-if="liveGm" />
+      <GmChat class="table-chat" :height="liveGm ? '44vh' : '62vh'" />
     </div>
     <div v-if="side">
       <GmPanel v-if="liveGm" />
@@ -51,8 +61,15 @@ const side = computed(() => liveGm.value || !!store.game?.log.length)
         <h3>Журнал игры</h3>
         <LogPanel :entries="store.game.log" :limit="liveGm ? 8 : 14" />
       </div>
-      <div v-if="plan" class="card tight"><a :href="plan" target="_blank" rel="noopener"><img class="plan-img" :src="plan" :alt="store.location?.name" style="max-height:48vh" /></a></div>
+      <div v-if="plan" class="card tight"><a class="gm-plan" :href="plan" target="_blank" rel="noopener" title="Открыть план целиком"><img class="plan-img" :src="plan" :alt="store.location?.name" /><i v-if="spot" class="gm-plan-spot" :style="spot" aria-hidden="true" /></a></div>
     </div>
   </div>
   <button v-if="!store.online" class="small" style="margin-top:.5rem" @click="router.push('/')">На главную</button>
 </template>
+
+<style scoped>
+/* план целиком — только ведущему; кольцо — где стоит партия */
+.gm-plan { position: relative; display: block; width: fit-content; margin: 0 auto; }
+.gm-plan .plan-img { display: block; max-height: 56vh; margin: 0; }
+.gm-plan-spot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 3px solid var(--blood-2); border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .7); pointer-events: none; }
+</style>
