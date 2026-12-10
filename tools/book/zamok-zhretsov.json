@@ -1313,6 +1313,49 @@
          {
           "t": "ничего не происходит,"
          }
+        ],
+        "then": [
+         {
+          "id": "b1",
+          "on": "choice",
+          "label": "Напасть на остальных драконидов",
+          "text": [],
+          "hints": {
+           "monsters": [
+            "drakonid"
+           ],
+           "monsterCounts": {
+            "drakonid": 9
+           }
+          },
+          "then": [
+           {
+            "id": "c1",
+            "on": "win",
+            "text": [
+             {
+              "t": "Если убиваете всех драконидов, благодарные жители дарят вам свитки жрецов с заклинаниями 2, 5, 11 уровней."
+             }
+            ],
+            "hints": {
+             "scrolls": [
+              {
+               "caster": "priest",
+               "level": 2
+              },
+              {
+               "caster": "priest",
+               "level": 5
+              },
+              {
+               "caster": "priest",
+               "level": 11
+              }
+             ]
+            }
+           }
+          ]
+         }
         ]
        },
        {
@@ -1382,6 +1425,49 @@
      {
       "t": "оглянувшись и увидев, что он один, драконид поспешно убегает."
      }
+    ],
+    "then": [
+     {
+      "id": "b2",
+      "on": "choice",
+      "label": "Напасть на остальных драконидов",
+      "text": [],
+      "hints": {
+       "monsters": [
+        "drakonid"
+       ],
+       "monsterCounts": {
+        "drakonid": 9
+       }
+      },
+      "then": [
+       {
+        "id": "c2",
+        "on": "win",
+        "text": [
+         {
+          "t": "Если убиваете всех драконидов, благодарные жители дарят вам свитки жрецов с заклинаниями 2, 5, 11 уровней."
+         }
+        ],
+        "hints": {
+         "scrolls": [
+          {
+           "caster": "priest",
+           "level": 2
+          },
+          {
+           "caster": "priest",
+           "level": 5
+          },
+          {
+           "caster": "priest",
+           "level": 11
+          }
+         ]
+        }
+       }
+      ]
+     }
     ]
    },
    {
@@ -1401,46 +1487,48 @@
      "coins": [
       15
      ]
-    }
-   },
-   {
-    "id": "b",
-    "on": "choice",
-    "label": "Напасть на драконидов",
-    "text": [],
-    "hints": {
-     "monsters": [
-      "drakonid"
-     ],
-     "monsterCounts": {
-      "drakonid": 10
-     }
     },
     "then": [
      {
-      "id": "c",
-      "on": "win",
-      "text": [
-       {
-        "t": "Если убиваете всех драконидов, благодарные жители дарят вам свитки жрецов с заклинаниями 2, 5, 11 уровней."
-       }
-      ],
+      "id": "b",
+      "on": "choice",
+      "label": "Напасть на драконидов",
+      "text": [],
       "hints": {
-       "scrolls": [
-        {
-         "caster": "priest",
-         "level": 2
-        },
-        {
-         "caster": "priest",
-         "level": 5
-        },
-        {
-         "caster": "priest",
-         "level": 11
+       "monsters": [
+        "drakonid"
+       ],
+       "monsterCounts": {
+        "drakonid": 10
+       }
+      },
+      "then": [
+       {
+        "id": "c",
+        "on": "win",
+        "text": [
+         {
+          "t": "Если убиваете всех драконидов, благодарные жители дарят вам свитки жрецов с заклинаниями 2, 5, 11 уровней."
+         }
+        ],
+        "hints": {
+         "scrolls": [
+          {
+           "caster": "priest",
+           "level": 2
+          },
+          {
+           "caster": "priest",
+           "level": 5
+          },
+          {
+           "caster": "priest",
+           "level": 11
+          }
+         ]
         }
-       ]
-      }
+       }
+      ]
      }
     ]
    }

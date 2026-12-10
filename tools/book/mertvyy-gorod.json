@@ -496,7 +496,13 @@
        "coins": [
         124
        ]
-      }
+      },
+      "effects": [
+       {
+        "weapon": "best",
+        "who": "party"
+       }
+      ]
      }
     ]
    }
