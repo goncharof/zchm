@@ -37,10 +37,12 @@ pnpm build:server && pnpm start   # продакшен: node server-dist/index.j
 pnpm exec tsx tools/qa/fake-gm-server.ts   # сервер с демо-ведущим без Claude API (для проверки интерфейса)
 node tools/qa/online.mjs                    # при pnpm dev + демо-сервере: два игрока в комнате, скриншоты
 node tools/qa/saves.mjs [url] [outDir]      # при pnpm dev + pnpm server: сохранения, «Отложить игру», недавние комнаты
+node tools/qa/live-gm.mjs [url] [outDir]    # при pnpm dev --port 5177 + pnpm server: живой ведущий ведёт партию с пульта «Книга ведущего»
 tools/fetch_sources.sh   # скачать оцифрованную коробку (120 МБ) в source/pdf и создать tools/.venv
 pnpm data:bestiary  # source/pdf → src/data/bestiary.json + public/img/bestiary/*.jpg
 pnpm data:thumbs    # public/img/bestiary/*.jpg → public/img/bestiary/thumb/*.jpg (уменьшенные копии для интерфейса; data:bestiary вызывает сам)
 pnpm data:book      # → src/data/locations.json + public/img/locations/*.jpg
+tools/.venv/bin/python -I tools/build_book_of_life.py --check [локация …]   # только проверить разметку книги, ничего не записывая
 tools/.venv/bin/python -I tools/mark_attacks.py   # пометить в tools/book/*.json этапы, где монстры нападают сами (hints.attack), затем pnpm data:book
 pnpm data:world     # → src/data/world.json + public/img/map/world.jpg
 pnpm data:rules     # → src/data/{classes,weapons,armor,items,artifacts,spells,rules}.json
@@ -49,6 +51,7 @@ pnpm data:brand     # source/pdf → src/assets/brand/{scroll.png,flourish.png,f
 pnpm data:plan-boxes # public/img/locations + tools/plans → tools/plan_boxes.json (контуры помещений на планах; после — pnpm data:plans)
 pnpm data:plans     # tools/plans/<локация>.json → src/data/plans.json (графы помещений; проверка разметки: tsx tools/build_plans.ts --check <id>)
 pnpm exec tsx tools/plan_text.ts <id>   # начало текста каждого параграфа локации — помощник разметки плана
+node tools/qa/plan-overlay.mjs <id> [outDir] [--raw]   # план со связями помещений поверх картинки — сверка разметки глазами (сервер не нужен)
 node tools/qa/screens.mjs [url] [outDir]  # при запущенном pnpm dev: проход по экранам в Chrome, скриншоты desktop/mobile в tools/qa/out, отчёт об ошибках и горизонтальной прокрутке
 node tools/qa/offline.mjs [url]           # при pnpm build && pnpm preview --port 5178: проверка игры без сети
 node tools/qa/readme-shots.mjs [url] [outDir]  # при pnpm dev --port 5177: скриншоты для README → docs/img/*.jpg
@@ -86,7 +89,8 @@ docs/            документация проекта
 - Движок (`src/engine`) и сессия (`src/game`) не зависят от Vue и от `localStorage`; всё состояние сериализуемо.
 - Новая команда партии: метод в `GameSession` + строка в `COMMANDS` (роль) + обёртка в сторе; UI не меняет
   состояние напрямую — только через команды (иначе в сетевой игре изменение увидит один игрок).
-- Сценарный ведущий (`server/gm/script.ts`, разбор реплик — `server/gm/talk.ts`): фраза игрока, которую он должен
+- Сценарный ведущий (`server/gm/script.ts`; кнопки — `offers.ts`, разбор реплик — `match.ts` и `talk.ts`, ответы на
+  заклинания — `spell-replies.ts`): фраза игрока, которую он должен
   понимать, — строка в `tests/script-talk.test.ts`; текст книги и Бестиария цитируется дословно, свои слова ведущего
   (связки-атмосфера) — только в `server/gm/flavor.ts`.
 - ИИ-ведущий: системный промпт и набор инструментов не менять «на лету» (сломается кэш); история только

@@ -35,9 +35,8 @@
   `spell-replies.ts` (ответы на заклинания).
 
 Не закончено:
-1. Документация: записать решения в `docs/DECISIONS.md` и `docs/RULES.md` (потайные двери и трактовка значка, удача
-   один раз, награда стражников в Золотом городе § 2 и при удаче), обновить счётчики в `docs/BOOK_STRUCTURE.md`,
-   команды в `CLAUDE.md` (`live-gm.mjs`, `plan-overlay.mjs`, `--check`), модули в `docs/ARCHITECTURE.md`.
+1. ~~Документация~~ — записано 2026-12-10: docs/DECISIONS.md, docs/RULES.md (п. 22–24), CLAUDE.md, docs/BOOK_STRUCTURE.md,
+   docs/ARCHITECTURE.md.
 2. Витрина: английский раздел README и гифка хода; переснять скриншоты (`node tools/qa/readme-shots.mjs`).
 3. `node tools/qa/screens.mjs`: прогон на телефоне один раз остановился на пути к Северному форту (отдельная проверка
    пути проходит) — перепрогнать и, если повторится, разобрать.
