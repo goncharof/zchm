@@ -89,6 +89,21 @@
    }
   ]
  },
+ "5": {
+  "id": "p",
+  "on": "enter",
+  "text": [
+   {
+    "t": "По узкому и тесному коридору на вас с воплями бежит берсеркер."
+   }
+  ],
+  "hints": {
+   "monsters": [
+    "berserker"
+   ],
+   "attack": true
+  }
+ },
  "6": {
   "id": "a",
   "on": "enter",
@@ -303,7 +318,8 @@
    ],
    "monsterCounts": {
     "strazhnik": 8
-   }
+   },
+   "attack": true
   },
   "then": [
    {

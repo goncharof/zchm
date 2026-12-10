@@ -79,7 +79,8 @@
      ],
      "monsterCounts": {
       "uruk-hay": 19
-     }
+     },
+     "attack": true
     },
     "then": [
      {

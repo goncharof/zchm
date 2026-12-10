@@ -85,8 +85,11 @@ describe('дерево этапов', () => {
     expect(fight.map((n) => n.hints?.monsterCounts)).toEqual([{ drakonid: 4 }])
     const won = `${P}:f3:won`
     expect(revealedBy(t, P, [...marks, fail, won], won).map((n) => n.hints?.bottles)).toEqual([[5, 5]])
-    // удача — лестницу откинули: ни боя, ни награды
-    expect(revealedBy(t, P, marks, `${P}:r3:ok`)).toEqual([])
+    // удача — лестницу откинули: боя нет, штурм отбит — стражники благодарят так же, как после победы в схватке
+    // (иначе удача оставляла бы без награды, а неудача вела к ней; docs/DECISIONS.md, вычитка 2026-12-10)
+    const ok = revealedBy(t, P, marks, `${P}:r3:ok`)
+    expect(ok.map((n) => n.hints?.bottles)).toEqual([[5, 5]])
+    expect(ok.some((n) => n.hints?.monsters?.length)).toBe(false)
   })
 
   it('без боя в параграфе ветка «если победите» — обычный выбор (как раньше, у деревьев из старой разметки)', () => {

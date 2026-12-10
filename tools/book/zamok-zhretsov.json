@@ -583,7 +583,8 @@
    ],
    "monsterCounts": {
     "gnom": 3
-   }
+   },
+   "attack": true
   }
  },
  "13": {

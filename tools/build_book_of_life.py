@@ -525,7 +525,7 @@ def count_before(text, start):
 
 # монстры нападают сами («набрасывается», «нападает», «замахивается»): бой начинается при открытии этапа, а не кнопкой.
 # «не нападает», «если вы не нападаете» — не нападение
-ATTACK = re.compile(r'(?<!не )(?<!не\s)(?:напада|набрасыва|атаку(?:ет|ют)|бросает(?:ся|ются) (?:на (?:вас|героев)|в атаку)|на вас (?:\S+ ){0,3}?бросает(?:ся|ются)|'
+ATTACK = re.compile(r'(?<!не )(?<!не\s)(?:напада|набрасыва|атаку(?:ет|ют)|броса(?:ет|ют)ся (?:на (?:вас|героев)|в атаку)|на вас (?:\S+ ){0,3}?броса(?:ет|ют)ся|на вас обрушива(?:ет|ют)ся|'
                     r'кида(?:ет|ют)ся на вас|замахива|хвата(?:ет|ют) вас|налета(?:ет|ют)|нанос(?:ит|ят) (?:вам )?удар|бь[её]т вас)', re.IGNORECASE)
 
 
@@ -602,6 +602,10 @@ def hints_for(text):
 
 
 def main():
+    # --check [локация …]: только проверить разметку (tools/book, tools/book_overrides.json), ничего не записывая;
+    # с названиями локаций — показать замечания только по ним
+    check = '--check' in sys.argv[1:]
+    only = [a for a in sys.argv[1:] if not a.startswith('--')]
     doc = pdfium.PdfDocument(PDF)
     locations, issues, raw = [], [], {}
     for order, (name, first, last) in enumerate(CHAPTERS, start=1):
@@ -610,7 +614,7 @@ def main():
         size = None
         if has_plan:
             img = f'{loc["id"]}.jpg'
-            size = crop_plan(doc[first - 1], os.path.join(OUT_IMG, img))
+            size = None if check else crop_plan(doc[first - 1], os.path.join(OUT_IMG, img))
             loc['plan'] = f'img/locations/{img}'
         loc['pages'] = [first, last]
         paras = parse_chapter(doc, name, first, last, has_plan, issues)
@@ -632,6 +636,16 @@ def main():
               f'нумерация {"ok" if ok else "BROKEN"}  план: {size}')
     apply_overrides(locations, issues)
     apply_trees(locations, raw, issues)
+    if check:
+        if only:
+            issues = [i for i in issues if any(f'{l}:' in i or f'{l}.json' in i for l in only)]
+        for l in locations:
+            if not only or l['id'] in only:
+                print(f"{l['id']}: деревьев принято {sum(1 for p in l['paragraphs'] if p.get('tree'))}")
+        print('\nЗамечания:' if issues else '\nЗамечаний нет.')
+        for i in issues:
+            print('  -', i)
+        sys.exit(1 if issues else 0)
     with open(OUT_JSON, 'w', encoding='utf-8') as w:
         json.dump(locations, w, ensure_ascii=False, indent=1)
     allp = [p for l in locations for p in l['paragraphs']]
