@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import {
-  BookOpen, Castle, Dice5, DoorOpen, Home, Info, Save, Map as MapIcon, Menu, MessageCircle, MessagesSquare, ScrollText, Skull, Sparkles, Store, Swords, Users, X,
+  BookOpen, Castle, Dice5, DoorOpen, Home, Info, Save, Map as MapIcon, Menu, MessageCircle, MessagesSquare, ScrollText, Skull, Sparkles, Store, Swords, Users, Volume2, VolumeX, X,
 } from 'lucide-vue-next'
 import DiceTray from '@/components/DiceTray.vue'
 import GmChat from '@/components/GmChat.vue'
@@ -12,6 +12,7 @@ import { useGameStore } from '@/stores/game'
 import { idx } from '@/data'
 import { savedSession } from '@/net/client'
 import { speak, speechPrefs, spokenIds } from '@/ui/speech'
+import { playLog, setSound, soundOn } from '@/ui/sound'
 import { classArt, pct, savedTime } from '@/ui/format'
 import { updateAvailable } from '@/ui/version'
 import { roomOpen, savesOpen } from '@/ui/dialogs'
@@ -66,6 +67,10 @@ watch(() => [store.chat, store.chat.length] as const, ([list]) => {
   }
 }, { immediate: true })
 
+// звуки игры по новым записям журнала (кубик, удар, заклинание…); журнал, пришедший целиком, не звучит (src/ui/sound.ts)
+watch(() => [store.game?.log, store.game?.log.length] as const, ([log]) => { playLog(log ?? []) }, { immediate: true })
+const soundTitle = computed(() => (soundOn.value ? 'Звук включён: кубики, удары, заклинания' : 'Звук выключен'))
+
 const reference = [
   { to: '/bestiary', label: 'Бестиарий', icon: Skull },
   { to: '/spells', label: 'Заклинания', icon: Sparkles },
@@ -111,6 +116,7 @@ const saveTitle = computed(() => saveLost.value ? 'Нет связи с серв
           <Save :size="15" /><span class="save-chip-t">{{ saveLabel }}</span>
         </button>
         <button class="icon ghost icon-btn" title="Кубики" aria-label="Кубики" @click="dice = true"><Dice5 :size="20" /></button>
+        <button class="icon ghost icon-btn hide-phone" :class="{ off: !soundOn }" :title="soundTitle" aria-label="Звук" :aria-pressed="soundOn" @click="setSound(!soundOn)"><component :is="soundOn ? Volume2 : VolumeX" :size="20" /></button>
         <button v-if="store.online && !onTable" class="icon ghost icon-btn" title="Чат" aria-label="Чат" @click="chatOpen = !chatOpen">
           <MessageCircle :size="20" /><span v-if="unread" class="count">{{ unread > 99 ? '99+' : unread }}</span>
         </button>
@@ -157,6 +163,7 @@ const saveTitle = computed(() => saveLost.value ? 'Нет связи с серв
         <router-link v-for="r in reference" :key="r.to" :to="r.to"><component :is="r.icon" :size="22" />{{ r.label }}</router-link>
         <button @click="more = false; dice = true"><Dice5 :size="22" />Кубики</button>
         <button @click="more = false; savesOpen = true"><Save :size="22" />Сохранения</button>
+        <button :aria-pressed="soundOn" @click="setSound(!soundOn)"><component :is="soundOn ? Volume2 : VolumeX" :size="22" />{{ soundOn ? 'Звук включён' : 'Звук выключен' }}</button>
         <button v-if="store.online" @click="more = false; roomOpen = true"><DoorOpen :size="22" />Комната</button>
       </div>
     </div>
