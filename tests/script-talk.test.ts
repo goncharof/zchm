@@ -13,7 +13,10 @@ import { SECRET_HINT, roomOf } from '@/engine/plans'
 import { createGameServer, type GameServer } from '../server/app'
 import { RECAP_AFTER_MS } from '../server/gm/script'
 import { enterFlavor, bestiaryLine } from '../server/gm/flavor'
-import { LEAVE, LOOK, REST, SEARCH, SMALLTALK, monsterNamed, placesNamed, stateAnswer } from '../server/gm/talk'
+import { LEAVE, LOOK, ONWARD, REST, RETREAT, ROUTES, SEARCH, SHOP, SMALLTALK, WAIT, YESNO, monsterNamed, placesNamed, stateAnswer } from '../server/gm/talk'
+import { intentKinds, matchChoice } from '../server/gm/match'
+import type { ScriptAction } from '../server/rooms'
+import { blankGame } from '@/game/session'
 import { enablePlans } from './plans-on'
 
 beforeAll(enablePlans)
@@ -364,5 +367,94 @@ describe('сценарный ведущий: разбор слов', () => {
     expect(['Где-то вдали звенит колокол.', 'Под сапогами скрипит песок, нанесённый ветром с улиц.', 'Солнце играет на золочёных крышах.']).toContain(enterFlavor('zolotoy-gorod', undefined, 7))
     expect(bestiaryLine('zombi')).toBe(`Зомби — по Бестиарию: «${idx.monster('zombi').description.split(/(?<=[.!?…])\s+/)[0]}»`)
     expect(bestiaryLine('net-takogo')).toBeNull()
+  })
+})
+
+// Прогон 2026-12-11: 132 обычные фразы в семи сценах. Ведущий не понял 37, а несколько понял неверно — и это хуже:
+// на «поговорить с орками» нажимал вариант «Напасть на орков», на «поехали на север» уводил партию в Северный Форт.
+describe('сценарный ведущий: вечер 2026-12-11', () => {
+  const node = (id: string): ScriptAction => ({ t: 'node', loc: 'zamok-chernogo-maga', n: 1, id })
+  const one = (label: string, action: ScriptAction) => [{ id: 'x', label, action }]
+
+  it('вариант книги нажимается, когда сходится действие, а не только существительное', () => {
+    const orcs = one('▸ Напасть на орков', node('b'))
+    for (const no of ['поговорить с орками', 'подкупить орков', 'даём оркам монеты', 'проходим мимо орков', 'пробуем проскользнуть мимо орков']) expect(matchChoice(no, orcs), no).toBeNull()
+    for (const yes of ['нападаем на орков', 'бьём орков', 'напасть', 'мочим орков', 'атакуем орков', 'орков!']) expect(matchChoice(yes, orcs), yes).toEqual({ pick: 'x' })
+    const chest = one('▸ Открыть сундук жнеца', node('c'))
+    for (const no of ['помогаем жнецу копать', 'нападаем на жнеца', 'поговорить со жнецом']) expect(matchChoice(no, chest), no).toBeNull()
+    for (const yes of ['открыть сундук', 'открываем сундук жнеца', 'сундук']) expect(matchChoice(yes, chest), yes).toEqual({ pick: 'x' })
+    // подпись с условием книги — по глаголу; плата — по намерению, хотя глагол другой
+    expect(matchChoice('освобождаем пленника', one('▸ Если вы его освобождаете', node('d')))).toEqual({ pick: 'x' })
+    expect(matchChoice('даём ему монеты', one('▸ Заплатить 5 монет', node('e')))).toEqual({ pick: 'x' })
+  })
+
+  it('бой начинают слова боя: «договориться с огром» и «обойти огра» боя не начинают', () => {
+    const fight = one('⚔ Бой: Огр', { t: 'fight', specs: [{ monsterId: 'ogr', count: 1 }] })
+    for (const no of ['попробуем договориться с огром', 'обойти огра', 'крадёмся мимо огра', 'спрашиваем огра про сундук']) expect(matchChoice(no, fight), no).toBeNull()
+    for (const yes of ['нападаем на огра', 'бьём огра', 'бью огра', 'атакую', 'в бой!', 'убить огра', 'мочим его', 'стреляю в огра из арбалета', 'кастую магическую стрелу в огра', 'огра!']) expect(matchChoice(yes, fight), yes).toEqual({ pick: 'x' })
+    // «бой» внутри другого слова — не бой
+    for (const calm of ['обойти', 'обойдём', 'разбойники']) expect(intentKinds(calm).has('fight'), calm).toBe(false)
+  })
+
+  it('слова: ждать, отступать, да и нет, дороги; «подкупить» — не лавка', () => {
+    for (const yes of ['подождём', 'ждём пока уйдут', 'постоим тут']) expect(WAIT.test(yes), yes).toBe(true)
+    for (const no of ['каждому по монете', 'идём дальше']) expect(WAIT.test(no), no).toBe(false)
+    for (const yes of ['отступаем', 'убегаем', 'бежим!', 'уносим ноги']) expect(RETREAT.test(yes), yes).toBe(true)
+    for (const yes of ['да', 'нет', 'ладно, давай', 'соглашаемся', 'отказываемся', 'не будем']) expect(YESNO.test(yes), yes).toBe(true)
+    for (const no of ['да, берём монеты', 'нет ли тут двери', 'давай налево']) expect(YESNO.test(no), no).toBe(false)
+    for (const yes of ['куда можно пойти?', 'что есть поблизости?', 'какие тут дороги?', 'покажи карту', 'карта', 'отправляемся в путь', 'куда тут можно пойти?', 'какие здесь выходы?']) expect(ROUTES.test(yes), yes).toBe(true)
+    for (const no of ['идём в путь к форту', 'куда делись монеты?', 'покажи инвентарь']) expect(ROUTES.test(no), no).toBe(false)
+    for (const yes of ['го', 'погнали', 'проходим', 'обходим', 'идём мимо']) expect(ONWARD.test(yes), yes).toBe(true)
+    expect(SHOP.test('подкупить орков')).toBe(false)
+    expect(SHOP.test('хочу купить меч')).toBe(true)
+    expect(REST.test('снимаем комнату')).toBe(true)
+  })
+
+  it('сторона света места не называет: «поехали на север» партию никуда не ведёт', () => {
+    const s = blankGame()
+    expect(placesNamed('поехали на север', s, W).found).toEqual([])
+    expect(placesNamed('идём в северный форт', s, W).found.map((f) => f.node.name)).toEqual(['Северный Форт'])
+    expect(placesNamed('в форт', s, W).found.map((f) => f.node.name)).toEqual(['Северный Форт'])
+  })
+
+  it('на карте: куда можно пойти, сколько идти, место вне карты, кто в партии', async () => {
+    const g = await table()
+    for (const ask of ['куда можно пойти?', 'покажи карту', 'отправляемся в путь']) {
+      const r = await g.say(ask)
+      expect(text(r), ask).toMatch(/Партия на карте: Золотой Город, день 1\. Известные места: Северный Форт — 3 клетки\./)
+      expect(labels(r), ask).toEqual(['🚪 Войти: Золотой Город', '🧭 В путь: Северный Форт (3 клетки)'])
+    }
+    const far = await g.say('сколько идти до северного форта?')
+    expect(text(far)).toBe('До места «Северный Форт» — 3 клетки: столько же дней пути пешком.')
+    expect(labels(far)).toEqual(['🧭 В путь: Северный Форт (3 клетки)'])
+    expect(text(await g.say('где замок чёрного мага?'))).toMatch(/^«Замок Чёрного мага»: на вашей карте этого места пока нет — карта открывается по дороге\./)
+    // на экране уже есть кнопка «В путь: Северный Форт» — «на север» не нажимает и её
+    expect(text(await g.say('поехали на север'))).toMatch(/^Такого места на вашей карте нет\./)
+    expect((await g.room()).state.worldNodeId).toBe('zolotoy-gorod')
+    expect(text(await g.say('кто в партии?'))).toMatch(/^Конан — воин, 0 уровень/)
+    expect(text(await g.say('начинаем'))).toContain('Я веду игру по Книге Жизни')
+  })
+
+  it('у ворот и в помещении: выходы словами, ждать, внутрь, да и нет, вопрос без предмета', async () => {
+    const g = await table()
+    await g.say('заходим в город')
+    const ways = await g.say('куда тут можно пойти?')
+    expect(text(ways)).toBe('Куда дальше? Впереди ворота.')
+    expect(labels(ways)).toEqual(['🚪 Вперёд: ворота', '🚪 Покинуть локацию'])
+    expect(text(await g.say('подождём'))).toMatch(/^Вы ждёте\. Ничего не меняется/)
+    await g.say('давай внутрь')
+    expect((await g.room()).state.room).toBe(40)
+    // на улице гнолл поджигает дом: выбора книга не предлагает — «да» не молчит и не зовёт кубики
+    const yes = await g.say('да')
+    expect(text(yes)).toBe('Соглашаться и отказываться здесь не с чем: выбора книга не предлагает.')
+    expect(text(await g.say('что он делает?'))).toMatch(/^По книге: «Вы идете по городской улице и внезапно натыкаетесь на гнолла/)
+    // «договориться» боя не начинает, «бью» — начинает
+    const talk = await g.say('попробуем договориться с гноллом')
+    expect(text(talk)).toMatch(FALLBACK)
+    expect((await g.room()).state.combat).toBeNull()
+    await g.say('бью гнолла')
+    expect((await g.room()).state.combat).toBeTruthy()
+    expect(text(await g.say('чей ход?'))).toMatch(/^Идёт бой, раунд 1/)
+    expect(text(await g.say('сколько жизней у гнолла?'))).toMatch(/^Сколько жизней у противника, ведущий не говорит/)
   })
 })

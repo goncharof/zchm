@@ -45,9 +45,10 @@ export const TAKE = /бер[её]м|взять|забир|забра|забер|
 export const INTENT: [RegExp, ScriptAction['t'][]][] = [
   [/дальш|ид[её]м|пошли|уход|выход|продолж|покида|дальн/, ['next']],
   [/отдых|спим|спать|ночу|ночев|переноч|трактир/, ['rest']],
-  [/бой|дер[её]мся|бь[её]м|напад|атак|сража|руби|убив|убь[её]м|убить|драться|дра[кч]/, ['fight', 'duel']],
+  [/(?:^|[^а-я])бо(?:й|я|ю|ем)(?![а-я])|дер[её]мся|бь[её]м|(?:^|[^а-я])бью(?![а-я])|(?:^|[^а-я])бей|напад|напас|атак|сража|руби|убив|убь[её]м|убить|убей|драться|дра[кч]|ударь|удар[ия]|(?:^|[^а-я])моч[иу]|прикон|добив|добь[её]м|добей|стреля|выстрел|(?:^|[^а-я])(?:кастую|колдую|мечу|метаю)(?![а-я])|заклинани\S* (?:в|на|по) /, ['fight', 'duel']],
   [/удач|испыта|пробу|попроб|рискн/, ['luck', 'check']],
   [/кост|сыгра|игра/, ['game']],
+  [/кубик|(?:^|[^а-я])(?:бросаю|бросаем|бросить|бросок|кидаю|кидаем)(?![а-я])/, ['roll']],
   [TAKE, ['coins', 'bottle', 'artifact', 'item', 'scroll']],
   [/монет|деньг|золот/, ['coins']],
   [/бутыл|флакон|зель/, ['bottle', 'buy']],
@@ -66,14 +67,41 @@ export const INTENT: [RegExp, ScriptAction['t'][]][] = [
 /** Виды действий, на которые указывают слова реплики */
 export const intentKinds = (text: string) => new Set(INTENT.flatMap(([re, ks]) => (re.test(text.toLowerCase().replace(/ё/g, 'е')) ? ks : [])))
 
+/** Слова, похожие на глагол, — по окончанию: «напасть», «открываем», «поговорить», «бью». Грубо, но чтобы сверить
+ *  действие реплики с действием подписи, хватает */
+const VERB = /(?:ть|ться|тись|ти|чь|ете|ите|етесь|итесь|ем|им|емся|имся|аю|яю|ую|юсь|ешь|ишь|ют|ут|ят|ат|бью)$/
+export function verbs(text: string): string[] {
+  return text.toLowerCase().replace(/ё/g, 'е').split(/[^а-я]+/).filter((w) => w.length >= 3 && VERB.test(w)).flatMap((w) => stems(w))
+}
+
 export function matchChoice(text: string, choices: { id: string; label: string; action: ScriptAction }[]): { pick?: string; among?: string[] } | null {
   const ts = stems(text)
   if (!ts.length) return null
   const kinds = intentKinds(text)
+  const low = text.toLowerCase().replace(/ё/g, 'е')
+  const said = verbs(text)
   const scored = choices.map((c) => {
-    const ls = stems(c.label.replace(/^[▸⚔🎲🗝⏪👁👍👎]\s*/u, ''))
+    const label = c.label.replace(/^[▸⚔🎲🗝⏪👁👍👎]\s*/u, '')
+    const ls = stems(label)
     const overlap = ls.filter((l) => ts.some((t) => sameStem(t, l))).length
     const kind = kinds.has(c.action.t) ? 1 : 0
+    // вариант книги нажимается, только когда действие реплики сходится с действием подписи: «поговорить с орками» и
+    // «подкупить орков» — не «Напасть на орков», хотя орки те же. Сходится — тот же глагол или одно намерение
+    // («бьём орков»); реплика без глагола («пленника», «сундук») сверяется по словам, как раньше
+    if (c.action.t === 'node' && overlap) {
+      const meant = verbs(label)
+      const lowLabel = label.toLowerCase().replace(/ё/g, 'е')
+      const agree = INTENT.some(([re]) => re.test(low) && re.test(lowLabel))
+      if (meant.length && said.length && !agree && !said.some((a) => meant.some((b) => sameStem(a, b)))) return { id: c.id, score: 0 }
+    }
+    // в путь — к месту, названному своим словом целиком: «в форт», но не «на север» вместо «Северный Форт»; слова
+    // самой кнопки («в путь», «продолжить») места не называют
+    if (c.action.t === 'travel') {
+      const name = stems(label.slice(label.indexOf(':') + 1).replace(/\(.*\)/, ''))
+      return { id: c.id, score: name.filter((l) => ts.some((t) => t.startsWith(l))).length }
+    }
+    // бой начинают слова боя: «договориться с огром» и «обойти огра» — не «⚔ Бой: Огр», хотя огр тот же
+    if ((c.action.t === 'fight' || c.action.t === 'duel') && !kind && said.length) return { id: c.id, score: 0 }
     // «Идти дальше» только по слову-намерению: его основа совпадает со многими репликами
     return { id: c.id, score: c.action.t === 'next' ? kind : overlap + kind }
   }).filter((x) => x.score > 0)
