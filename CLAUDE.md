@@ -57,6 +57,7 @@ node tools/qa/offline.mjs [url]           # при pnpm build && pnpm preview --
 node tools/qa/readme-shots.mjs [url] [outDir]  # при pnpm dev --port 5177: скриншоты для README → docs/img/*.jpg
 node tools/qa/readme-gif.mjs [url] [outFile]   # при pnpm dev --port 5177: анимация одного хода для README → docs/img/turn.gif (кадры склеивает Pillow)
 pnpm qa:book        # обход Книги Жизни ботом: все пути кнопок + сценарный ведущий → tools/qa/out/book-walk.md (после правки разметки)
+pnpm qa:campaign [игр] [explorer|cautious|rusher …]   # прогон кампании целиком ботом: карта, планы, бои, лавка, финал → tools/qa/out/campaign.md (после правки правил, боя, книги)
 ```
 
 ## Структура
@@ -77,7 +78,7 @@ src/views/       экраны (роутер), src/components/ — переисп
 public/img/      картинки (иллюстрации бестиария, планы локаций, карта мира); при их изменении поднять CACHE в public/sw.js
 public/sw.js     service worker (офлайн), public/manifest.webmanifest + public/icons — установка как приложение
 tests/           Vitest: движок, стор, сквозной прогон приложения в jsdom
-tools/qa/        визуальный прогон в Chrome (playwright-core), обход Книги Жизни ботом (book-walk.ts)
+tools/qa/        визуальный прогон в Chrome (playwright-core), обход Книги Жизни ботом (book-walk.ts), прогон кампании целиком (campaign.ts)
 docs/            документация проекта
 ```
 
@@ -109,6 +110,8 @@ docs/            документация проекта
 - Случайность только через `src/engine/dice.ts` (подменяемый генератор, чтобы тесты были детерминированы).
 - По локации партия идёт из помещения в соседнее (`src/engine/plans.ts`, `GameSession.moveTo`); тесты механики книги
   открывают помещения по номеру — правило планов в них выключено в `tests/setup.ts`, включает его `enablePlans()`.
+  Мимо тех, кто напал (`hints.attack`) или стоит на пути (`bars` в разметке этапа), вглубь не пройти, пока бой не выигран
+  (`GameSession.roomBlocked`, `docs/RULES.md`, п. 26).
 - После заметных изменений обновлять `docs/PROGRESS.md` (что сделано, что дальше) и при необходимости `docs/DECISIONS.md`.
 - README — витрина публичного репозитория: после заметных изменений интерфейса или возможностей переснять скриншоты
   (`node tools/qa/readme-shots.mjs`) и сверить раздел «Что есть».
