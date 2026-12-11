@@ -3,7 +3,7 @@
  * Один и тот же код выполняется в браузере (одиночная игра) и на сервере (сетевая игра).
  * Не зависит от Vue и от localStorage.
  */
-import type { BookEffect, Caster, WorldMap } from '@/types'
+import type { BookEffect, Caster, Spell, WorldMap } from '@/types'
 import { gameData, idx } from '@/data'
 import type { CombatState, EquipSlot, GameState, Hero, InventoryKind, LogEntry, ShopKind } from '@/engine/model'
 import { SAVE_VERSION, uid } from '@/engine/model'
@@ -18,6 +18,7 @@ import { TROPHIES, takeLootItem } from '@/engine/loot'
 import { plural } from '@/ui/format'
 import { allNodes, effectLabel, findNode, gameHasOutcomes, gameLimit, gamesPlayed, guards, paragraphTree, parentOf } from './tree'
 import { headingAfter, roomOf, secretKey, secretsIn, whyBlocked } from '@/engine/plans'
+import { spellVerdict } from './spell-verdicts'
 import { DEAD_AT, REST_COST_PER_DAY, REST_LIVES_PER_DAY, REST_MANA_PER_DAY, SEARCH_LUCK, XP_ARTIFACT_FOUND, XP_TRAP_FOUND } from '@/engine/rules'
 import { livesWord, xpWord, coinsWord } from '@/engine/words'
 
@@ -116,6 +117,9 @@ export class GameSession {
   /** За столом есть ведущий, который сам решает судьбу партии (живой или ИИ — ставит сервер, server/rooms.ts): правила,
    *  которые в игре без него исполняет движок (павших на поле боя добивают), он применяет сам */
   gmDecides = false
+  /** Партия за столом сетевой игры: заклинания без механики разыгрывает ведущий комнаты (ставит сервер). В одиночной
+   *  игре ведущего нет — их вердикт по книге и Бестиарию пишет в журнал сама сессия (cast) */
+  atTable = false
 
   // ---------- служебное ----------
   get heroes(): Hero[] { return this.state.heroes }
@@ -1063,6 +1067,10 @@ export class GameSession {
       inv.removeFromInventory(h, scroll.uid, 1)
       res.log.push({ t: Date.now(), text: 'Свиток рассыпается в холодном белом огне.', kind: 'spell' })
     }
+    if (res.ok && !this.atTable) {
+      const verdict = this.soloVerdict(h, idx.spell(spellId))
+      if (verdict) res.log.push({ t: Date.now(), text: verdict, kind: 'spell' })
+    }
     this.logAll(res.log)
     this.announceLevelUps(res.levelUps)
     const c = this.combat
@@ -1072,6 +1080,30 @@ export class GameSession {
       if (!c.acted.includes(h.uid)) this.logAll(markActed(c, h, this.heroes, idx))
     }
     return res
+  }
+  /** Одиночная игра: вердикт заклинания, которое движок не отыгрывает («Чувство зла», «Озарение», «Обаяние»…), обхода
+   *  под «Невидимостью» и «Возврата времени» вне боя — тот же, что произнёс бы сценарный ведущий
+   *  (src/game/spell-verdicts.ts). В «Режиме ведущего» решает ведущий: вердикта нет */
+  private soloVerdict(h: Hero, spell: Spell): string | null {
+    const s = this.state
+    if (s.gmMode) return null
+    const fighting = !!this.combat && !this.combat.finished
+    const e = spell.effect
+    const sneaking = e.type === 'ward' && (e.kind === 'invisible' || e.kind === 'undead') && !fighting
+    const rewind = e.type === 'redo' && !fighting
+    if (e.type !== 'manual' && !sneaking && !rewind) return null
+    // где партия: помещение локации (двор и вход — не параграф) или встреча в пути
+    const loc = s.locationId ?? (s.pendingRoad.length ? 'doroga' : null)
+    const n = s.locationId ? (s.room != null && s.room > 0 ? s.room : null) : s.pendingRoad[0] ?? null
+    const v = spellVerdict({ state: s, script: { locationId: loc, n }, solo: true }, { id: spell.id, name: spell.name, hero: h.name })
+    if (!v.rewind?.length) return v.text
+    // «Возврат времени»: отметка последнего провала снимается — проверку (или игру в кости) можно повторить
+    const claimed = s.claimed ?? []
+    const last = [...v.rewind].sort((a, b) => claimed.indexOf(`${b.loc}:${b.n}:${b.id}:fail`) - claimed.indexOf(`${a.loc}:${a.n}:${a.id}:fail`))[0]
+    const P = `${last.loc}:${last.n}:${last.id}`
+    this.unclaim(`${P}:fail`)
+    this.unclaim((s.claimed ?? []).filter((k) => k.startsWith(`${P}:game#`)).at(-1) ?? '')
+    return `${v.text} Снова доступно: «${last.label}».`
   }
   flee(heroUid: string): void {
     const h = this.hero(heroUid)
