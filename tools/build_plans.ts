@@ -8,6 +8,8 @@
 //     "id": "zolotoy-gorod",
 //     "entrances": [{ "to": 40, "via": "ворота", "heading": "N" }],   // куда попадает партия с карты мира и куда смотрит
 //     "rooms": { "40": { "at": [398, 1262], "kind": "улица" }, … },   // каждый параграф локации: где стоит его номер и что это
+//                                                                     // "outline": false — контура у места нет (открывается пятном),
+//                                                                     // "outline": [x0, y0, x1, y1] — контур задан вручную (tools/plan_boxes.py)
 //     "links": [
 //       { "a": 40, "b": 34, "via": "дверь" },                         // проход в обе стороны; сторона считается по координатам
 //       { "a": 40, "b": 29, "via": "проход" },                        // «проход» — открытый путь: подсказка назовёт место («улица»)
@@ -38,7 +40,7 @@ const SIDES: PlanSide[] = [...COMPASS, 'U', 'D']
 interface RawPlan {
   id: string
   entrances: { to: number; via: string; heading: PlanSide }[]
-  rooms: Record<string, { at: [number, number]; kind: string }>
+  rooms: Record<string, { at: [number, number]; kind: string; outline?: false | [number, number, number, number] }>
   links: { a: number; b: number; via: string; side?: PlanSide; oneway?: boolean; hidden?: boolean }[]
   notes?: string
 }

@@ -288,3 +288,44 @@ describe('ведущие ходят по плану', () => {
     expect(snapshot(t.room)).toMatch(/Партия в помещении 40\. Выходы отсюда: .*улица \(§ 29\)/)
   })
 })
+
+describe('контуры помещений на плане', () => {
+  it('у двух помещений нет одного контура: иначе они открывались бы вместе', () => {
+    for (const plan of gameData.plans ?? []) {
+      const seen = new Map<string, number>()
+      for (const r of plan.rooms) {
+        if (!r.box) continue
+        const key = r.box.join(',')
+        expect(seen.get(key), `${plan.id}: помещения ${seen.get(key)} и ${r.n}`).toBeUndefined()
+        seen.set(key, r.n)
+      }
+    }
+  })
+
+  it('контур лежит вокруг номера своего помещения, а не соседнего', () => {
+    // допуск: номер бывает нарисован на самой стене или в торце коридора
+    const near = 0.02
+    for (const plan of gameData.plans ?? []) {
+      for (const r of plan.rooms) {
+        if (!r.box) continue
+        const [x0, y0, x1, y1] = r.box
+        expect(r.x >= x0 - near && r.x <= x1 + near && r.y >= y0 - near && r.y <= y1 + near, `${plan.id}: помещение ${r.n}`).toBe(true)
+      }
+    }
+  })
+
+  it('места, которые раньше открывались вместе, теперь врозь', () => {
+    const box = (id: string, n: number) => roomOf(gameData.plans!.find((p) => p.id === id)!, n)!.box
+    // Крепость последней надежды: зал 19 с контуром, узкие коридоры 12 и 26 рядом с ним — пятном
+    expect(box('krepost-posledney-nadezhdy', 19)).toBeTruthy()
+    expect(box('krepost-posledney-nadezhdy', 12)).toBeUndefined()
+    expect(box('krepost-posledney-nadezhdy', 26)).toBeUndefined()
+    // Рунное море: берег реки — открытое место, «стенами» ему служили цифры номеров
+    expect(box('runnoe-more', 13)).toBeUndefined()
+    expect(box('runnoe-more', 22)).toBeUndefined()
+    // Брошенный город: комната 18 и галерея 1 вдоль неё — каждая со своим контуром
+    expect(box('broshennyy-gorod', 18)).toBeTruthy()
+    expect(box('broshennyy-gorod', 1)).toBeTruthy()
+    expect(box('broshennyy-gorod', 1)).not.toEqual(box('broshennyy-gorod', 18))
+  })
+})
