@@ -25,7 +25,8 @@
     "server": "tsx watch server/index.ts",
     "build:server": "vite build --ssr server/index.ts --outDir server-dist --emptyOutDir",
     "start": "node server-dist/index.js",
-    "qa:book": "tsx tools/qa/book-walk.ts"
+    "qa:book": "tsx tools/qa/book-walk.ts",
+    "qa:campaign": "tsx tools/qa/campaign.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",

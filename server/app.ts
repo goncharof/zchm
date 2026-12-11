@@ -54,7 +54,7 @@ export interface GameServer {
 }
 
 /** Команды, после которых ведущему стоит описать происходящее */
-function gmEventFor(name: CommandName, room: Room, before: GameState, args: unknown[], result: unknown): GmEvent | null {
+export function gmEventFor(name: CommandName, room: Room, before: GameState, args: unknown[], result: unknown): GmEvent | null {
   const s = room.state
   // заклинание, которое движок не отыгрывает («Озарение», «Чувство зла», «Чтение эмоций»…): исход решает ведущий
   if (name === 'cast' && (result as { ok?: boolean } | null)?.ok) {
