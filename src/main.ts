@@ -20,8 +20,13 @@ import '@fontsource/old-standard-tt/cyrillic-700.css'
 import './style.css'
 import scrollUrl from './assets/brand/scroll.png'
 import { watchForUpdates } from './ui/version'
+import { installCrashHandlers } from './ui/crash'
+import { useGameStore } from './stores/game'
 
-createApp(App).use(createPinia()).use(router).mount('#app')
+const app = createApp(App).use(createPinia()).use(router)
+// ошибка, которую код не ждал, — окно с отчётом; отказ игры, не пойманный экраном, — обычное уведомление
+installCrashHandlers(app, (message) => useGameStore().say(message))
+app.mount('#app')
 // рамка-свиток нужна только на экране локации: запрашиваем её сразу, чтобы она попала в кэш для игры без сети
 new Image().src = scrollUrl
 watchForUpdates()

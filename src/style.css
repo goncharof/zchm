@@ -754,6 +754,13 @@ button.map-node.anchor-right:active:not(:disabled) { transform: translate(calc(-
   box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--line), 0 0 0 1px #000, 0 20px 60px rgba(0, 0, 0, .7);
 }
 
+/* окно «Что-то сломалось» (CrashDialog): поверх остальных окон */
+.crash-back { z-index: 90; }
+.crash h3 { display: flex; align-items: center; gap: .45rem; color: var(--blood-2); }
+.crash-text { margin: .6rem 0 .8rem; padding: .5rem .65rem; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius-sm); font-family: var(--mono); overflow-wrap: anywhere; }
+.crash-more { margin-top: .7rem; }
+.crash-report { margin: .5rem 0 0; padding: .5rem .65rem; max-height: 14rem; overflow: auto; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius-sm); font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
 /* ---------- подсказка под знаком вопроса (HintTip) ---------- */
 .hint-tip { position: relative; display: inline-flex; vertical-align: middle; }
 .hint-btn { min-height: 0; width: 26px; height: 26px; padding: 0; border-radius: 50%; background: transparent; border-color: transparent; color: var(--faint); box-shadow: none; }

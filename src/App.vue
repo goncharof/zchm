@@ -8,6 +8,7 @@ import DiceTray from '@/components/DiceTray.vue'
 import GmChat from '@/components/GmChat.vue'
 import OnlinePanel from '@/components/OnlinePanel.vue'
 import SavesPanel from '@/components/SavesPanel.vue'
+import CrashDialog from '@/components/CrashDialog.vue'
 import { useGameStore } from '@/stores/game'
 import { idx } from '@/data'
 import { savedSession } from '@/net/client'
@@ -187,6 +188,7 @@ const saveTitle = computed(() => saveLost.value ? 'Нет связи с серв
     <button class="small primary" @click="reload">Обновить</button>
   </div>
   <DiceTray v-if="dice" @close="dice = false" />
+  <CrashDialog />
   <div v-if="savesOpen" class="modal-back" @click.self="savesOpen = false">
     <div class="modal" role="dialog" aria-modal="true" aria-label="Сохранения" style="max-width:560px">
       <div class="row between"><h3>Сохранения</h3><button class="small" @click="savesOpen = false">Закрыть</button></div>
