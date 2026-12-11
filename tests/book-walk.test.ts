@@ -5,7 +5,7 @@ import type { BookNode } from '@/types'
 import { allNodes } from '@/game/tree'
 import { GameSession, blankGame } from '@/game/session'
 import { seededRng, setRng } from '@/engine/dice'
-import { explore, integrity, scriptRuns, walkBook, type Finding } from '../tools/qa/book-walk'
+import { CHECKED, checkKey, explore, integrity, scriptRuns, walkBook, type Finding } from '../tools/qa/book-walk'
 import { Room } from '../server/rooms'
 import { executeGmTool } from '../server/gm/tools'
 import { ScriptedGm } from '../server/gm/script'
@@ -26,6 +26,15 @@ describe('обход Книги Жизни', () => {
   it('в книге нет этапов, которые не открываются, и сломанной разметки', { timeout: 60_000 }, () => {
     const bad = walkBook().filter((f) => f.level !== 'check')
     expect(bad.map((f) => `${f.loc} § ${f.n} ${f.id ?? ''}: ${f.what}`)).toEqual([])
+  })
+
+  it('места «для ручной проверки» разобраны: новое надо поправить в разметке или записать в CHECKED с причиной', { timeout: 60_000 }, () => {
+    const fresh = walkBook().filter((f) => f.level === 'check')
+    expect(fresh.map((f) => `${checkKey(f)} — ${f.what}`)).toEqual([])
+    // ключ, на который эвристика больше не срабатывает (разметку поправили), из CHECKED убирают
+    const live = new Set(walkBook(undefined, true).filter((f) => f.level === 'check').map(checkKey))
+    expect(Object.keys(CHECKED).filter((k) => !live.has(k))).toEqual([])
+    for (const why of Object.values(CHECKED)) expect(why.length).toBeGreaterThan(15)
   })
 
   it('сценарный ведущий проходит все параграфы кнопками без сбоев', { timeout: 60_000 }, () => {

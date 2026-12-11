@@ -7,7 +7,8 @@
  * - ссылки на несуществующие помещения, монстров, вещи; условие по отметке, которую никто не ставит.
  * Предупреждения: грань кубика ничего не открывает, проверка удачи ни на что не влияет, обход оборван по пределу.
  * Для ручной проверки (эвристики по тексту этапа): удача, кубик, бутылки, монеты, смерть, жизни, опыт в тексте без
- * механики у этапа; исход «если победите / не повезёт» в тексте этапа, который виден до боя или проверки.
+ * механики у этапа; исход «если победите / не повезёт» в тексте этапа, который виден до боя или проверки. Места, уже
+ * проверенные по тексту книги, записаны в CHECKED с причиной и в отчёт не идут — в нём остаётся только новое.
  *
  * Запуск: pnpm exec tsx tools/qa/book-walk.ts [локация ...]  → отчёт в tools/qa/out/book-walk.md
  * Тест tests/book-walk.test.ts требует, чтобы ошибок не было.
@@ -38,7 +39,10 @@ export interface Finding {
   what: string
   /** параграф размечен вручную (tools/book) */
   hand: boolean
+  /** вид места «для ручной проверки»: по нему ключ в CHECKED */
+  kind?: CheckKind
 }
+export type CheckKind = 'luck' | 'dice' | 'bottle' | 'coins' | 'death' | 'lives' | 'xp' | 'spoiler'
 
 /** Предел состояний обхода одного параграфа; дальше — грубая оценка (все отметки сразу) */
 const MAX_STATES = 30000
@@ -203,24 +207,26 @@ function textChecks(tree: BookNode, hand: boolean, push: (f: Omit<Finding, 'loc'
     const near = [parentOf(tree, n.id), ...allNodes(n)].filter((x): x is BookNode => !!x)
     const hints = near.map((x) => x.hints ?? {})
     const fx = near.flatMap((x) => x.effects ?? [])
-    const check = (what: string) => push({ id: n.id, level: 'check', what: `${what}: «${excerpt(own, what)}»` })
-    if (/удач\S*\s*[—–-]?\s*\d+/.test(t) && !near.some((x) => x.hints?.luck?.length || x.passWith || x.action === 'final-duel')) check('удача в тексте, кнопки проверки нет')
-    if (/брос\S*\s+(?:\S+\s+)?(?:кубик|кост)/.test(t) && !near.some((x) => x.dice || x.hints?.luck?.length)) check('бросок кубика в тексте, списка нет')
-    if (/\([1-8]\)/.test(own) && !hints.some((h) => h.bottles?.length)) check('бутылка в тексте, а в подсказках этапа и его исходов её нет')
+    const check = (kind: CheckKind, what: string) => push({ id: n.id, level: 'check', kind, what: `${what}: «${excerpt(own, what)}»` })
+    if (/удач\S*\s*[—–-]?\s*\d+/.test(t) && !near.some((x) => x.hints?.luck?.length || x.passWith || x.action === 'final-duel')) check('luck', 'удача в тексте, кнопки проверки нет')
+    if (/брос\S*\s+(?:\S+\s+)?(?:кубик|кост)/.test(t) && !near.some((x) => x.dice || x.hints?.luck?.length)) check('dice', 'бросок кубика в тексте, списка нет')
+    if (/\([1-8]\)/.test(own) && !hints.some((h) => h.bottles?.length)) check('bottle', 'бутылка в тексте, а в подсказках этапа и его исходов её нет')
     const sums = hints.flatMap((h) => [...(h.coins ?? []), ...(h.prices ?? [])])
     for (const e of fx) if ('coins' in e && typeof e.coins === 'number') sums.push(Math.abs(e.coins))
+    // попутчик-вор уносит монеты ночью
+    for (const e of fx) if ('companion' in e && e.steals) sums.push(e.steals)
     for (const m of t.matchAll(/(\d+)\s+(?:золот\S+\s+)?монет/g)) {
-      if (!sums.includes(Number(m[1]))) { check(`${m[1]} монет в тексте, а в подсказках и последствиях этапа и его исходов их нет`); break }
+      if (!sums.includes(Number(m[1]))) { check('coins', `${m[1]} монет в тексте, а в подсказках и последствиях этапа и его исходов их нет`); break }
     }
     const lives = fx.filter((e) => 'lives' in e)
     // смерть героев, а не встречных («гном… умирает»)
     const death = /(?:погибаете|умираете|верная смерть|иначе\s*[—–-]?\s*смерть|вы мертвы)/.test(t)
     // старая разметка: смерть и урон при провале удачи сценарный ведущий берёт из текста (luckPenalty)
     const penalty = !hand && hints.some((h) => (h.luck ?? []).some((x) => luckPenalty(own, x)))
-    if (death && !lives.some((e) => 'lives' in e && e.lives === 'death') && !penalty) check('смерть в тексте, последствия «смерть» нет')
-    if (/(?:теря\S*|отнима\S*|лиша\S*|отнимет\S*)\s+[^.]{0,30}?(?:\d+|1к\d+)\s+жизн|[-−–]\s?\d+\s+жизн/.test(t) && !lives.length && !penalty) check('потеря жизней в тексте, последствия нет')
-    if (/\d+\s+(?:очк\S+\s+)?опыт/.test(t) && !fx.some((e) => 'xp' in e)) check('опыт в тексте, последствия нет')
-    if ((n.on === 'enter' || n.on === 'choice') && SPOILER.test(t)) check('исход боя или проверки в тексте этапа, который виден сразу')
+    if (death && !lives.some((e) => 'lives' in e && e.lives === 'death') && !penalty) check('death', 'смерть в тексте, последствия «смерть» нет')
+    if (/(?:теря\S*|отнима\S*|лиша\S*|отнимет\S*)\s+[^.]{0,30}?(?:\d+|1к\d+)\s+жизн|[-−–]\s?\d+\s+жизн/.test(t) && !lives.length && !penalty) check('lives', 'потеря жизней в тексте, последствия нет')
+    if (/\d+\s+(?:очк\S+\s+)?опыт/.test(t) && !fx.some((e) => 'xp' in e)) check('xp', 'опыт в тексте, последствия нет')
+    if ((n.on === 'enter' || n.on === 'choice') && SPOILER.test(t)) check('spoiler', 'исход боя или проверки в тексте этапа, который виден сразу')
   }
 }
 
@@ -242,8 +248,50 @@ const KNOWN: Record<string, string> = {
 }
 const known = (P: string, id: string, what: string) => `${P}:${id}:${what}` in KNOWN
 
+/** Места «для ручной проверки», которые уже проверены по тексту книги: ключ «локация:§:этап:вид» → что там на самом деле.
+ *  В отчёт они не попадают — так в нём видно новое. Устаревший ключ (эвристика больше не срабатывает) ловит тест */
+export const CHECKED: Record<string, string> = {
+  'zolotoy-gorod:3:a:coins': 'служба у рыцаря («за битву дает 20 монет») — условие словами: боя в таверне нет',
+  'zolotoy-gorod:17:b:bottle': '(5) — действие святой воды, а не находка: лечение записано последствием',
+  'zolotoy-gorod:29:p:lives': 'копьё гнолла («если попадает») — попадание решает бой с гноллом',
+  'krepost-rytsarey:7:p:coins': 'наценка лавки («на 2 монеты дороже») не считается: цены лавки одни на всю игру',
+  'krepost-rytsarey:40:c:coins': 'перстень (35 монет) орки забирают себе',
+  'zamok-chernogo-maga:13:b:coins': 'корону (1000 монет) выдаёт движок — GameSession.finalDuelAttack',
+  'zamok-zhretsov:13:r1:bottle': 'выпитая бутылка: её действие записано последствием',
+  'zamok-zhretsov:13:r2:bottle': 'выпитая бутылка: её действие записано последствием',
+  'zamok-zhretsov:13:r3:bottle': 'выпитая бутылка: её действие записано последствием',
+  'krepost-korolya-nazgulov:7:a:coins': '15 монет — из условия загадки',
+  'krepost-korolya-nazgulov:8:p:coins': '100 монет — награда за голову героя в объявлении на стене',
+  'krepost-korolya-nazgulov:10:a:coins': 'в сундуке 100 монет без 20 кобольда: выдаётся 80',
+  'krepost-korolya-nazgulov:10:b:coins': 'в сундуке 100 монет без 20 кобольда: выдаётся 80',
+  'krepost-korolya-nazgulov:33:a:coins': 'половина сундука: выдаётся 40 монет из 80',
+  'krepost-korolya-nazgulov:43:a:bottle': 'бутылки (8) нет в таблице бутылок — не выдаётся',
+  'krepost-posledney-nadezhdy:3:b:coins': '5 монет — совет гнолла («положить в тарелку»), а не плата',
+  'krepost-posledney-nadezhdy:11:d:bottle': 'бутылки (7) нет в таблице бутылок — не выдаётся',
+  'krepost-posledney-nadezhdy:23:a:coins': '40 монет стражников: боя с ними книга не даёт',
+  'chernye-peschery:10:a:coins': '10 монет каждому из двух орков: плата — 20',
+  'broshennyy-gorod:20:c:coins': 'обещание гнолла (20 монет) — ложь: «перестает обращать на вас внимание»',
+  'broshennyy-gorod:23:a:coins': '15 монет хозяина таверны: боя с ним книга не даёт',
+  'broshennyy-gorod:36:b2:xp': '«1/2 очков опыта» за бой союзников не считается: спутник бьётся один бой',
+  'broshennyy-gorod:36:c2:xp': '«1/2 очков опыта» за бой союзников не считается: спутник бьётся один бой',
+  'doroga:3:p:lives': 'коробочка (напавший теряет 7 жизней, 5 раз) — особая вещь книги, в данных её нет',
+  'doroga:38:p:coins': 'гном проваливается под землю, что бы партия ни ответила',
+  'doroga:54:h1:bottle': 'что лежит в доме мирных жителей: боя с ними книга не даёт',
+  'doroga:54:h1:coins': 'что лежит в доме мирных жителей: боя с ними книга не даёт',
+  'doroga:54:h3:coins': 'что лежит в доме мирных жителей: боя с ними книга не даёт',
+  'doroga:54:h4:coins': 'что лежит в доме мирных жителей: боя с ними книга не даёт',
+  'doroga:54:h5:bottle': 'что лежит в доме мирных жителей: боя с ними книга не даёт',
+  'doroga:58:b:coins': '18 разбойников: бой до первого попадания записан исходом (половина денег), их 140 монет остаются им',
+  'doroga:88:1:coins': 'кольцо стоит 30 монет: такой вещи в данных нет, награда за возврат — 20',
+  'doroga:92:c:lives': 'волшебная клюка — особая вещь книги, в данных её нет',
+  'doroga:96:p:coins': 'торговец покупает на 10 монет дороже: цены лавки одни на всю игру',
+  'doroga:121:b:lives': 'шишки — особое оружие книги, в данных его нет',
+}
+/** Ключ места «для ручной проверки» в CHECKED */
+export const checkKey = (f: Finding) => `${f.loc}:${f.n}:${f.id ?? ''}:${f.kind ?? ''}`
+
 /** Обход всей книги (или названных глав) */
-export function walkBook(locIds?: string[]): Finding[] {
+export function walkBook(locIds?: string[], withChecked = false): Finding[] {
   const out: Finding[] = []
   const locs = idx.data.locations.filter((l) => !locIds?.length || locIds.includes(l.id))
   const all = idx.data.locations.flatMap((l) => l.paragraphs.map((p) => ({ loc: l.id, p, tree: paragraphTree(p), P: `${l.id}:${p.n}` })))
@@ -283,7 +331,7 @@ export function walkBook(locIds?: string[]): Finding[] {
     integrity(x.tree, x.loc, push)
     textChecks(x.tree, hand, push)
   }
-  return out
+  return withChecked ? out : out.filter((f) => !(f.level === 'check' && checkKey(f) in CHECKED))
 }
 
 /** Тихий контекст ведущего: сообщения только в комнате */
@@ -439,7 +487,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   const dir = new URL('./out/', import.meta.url)
   mkdirSync(dir, { recursive: true })
   writeFileSync(new URL('book-walk.md', dir), report(fs))
-  console.log(`Обход за ${((Date.now() - t) / 1000).toFixed(1)} с. Ошибок: ${count(fs, 'error')}, предупреждений: ${count(fs, 'warn')}, для ручной проверки: ${count(fs, 'check')}.`)
+  console.log(`Обход за ${((Date.now() - t) / 1000).toFixed(1)} с. Ошибок: ${count(fs, 'error')}, предупреждений: ${count(fs, 'warn')}, для ручной проверки: ${count(fs, 'check')} (уже разобрано по тексту книги — ${Object.keys(CHECKED).length}: CHECKED в tools/qa/book-walk.ts).`)
   console.log(`Сценарный ведущий: ${runs.games} игр, ${runs.presses} нажатий; поставлено ${runs.covered} из ${runs.total} отметок модели (${Math.round((100 * runs.covered) / runs.total)}%).`)
   console.log('Отчёт: tools/qa/out/book-walk.md')
 }
