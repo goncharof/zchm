@@ -267,7 +267,8 @@ export type BookEffect =
   | { strip: true; who?: 'actor' | 'each' }
   | { xp: number; who?: 'actor' | 'each' }
   | { coins: number | 'half' | 'third' | 'all'; who?: 'actor' | 'each' }
-  | { companion: string; battles?: number }
+  /** спутник на battles боёв; steals — попутчик-вор: в первую же ночь уходит, украв столько монет (игрокам не говорят) */
+  | { companion: string; battles?: number; steals?: number }
   /** пропадает оружие: held — то, что в руках (ломается при ударе), best — лучшее, any — какое-нибудь одно (отдают то,
    *  что не жалко); who: party — одно на всю партию. Волшебное оружие (артефакт) не трогают: его нельзя потерять */
   | { weapon: 'held' | 'best' | 'any'; who?: 'actor' | 'each' | 'party' }

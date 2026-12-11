@@ -419,9 +419,11 @@ def check_tree(tree, text, ctx, ns):
             # больше нет), монстр, идущий по следам
             bad_new = (('weapon' in e and e['weapon'] not in ('held', 'best', 'any')) or ('armor' in e and e['armor'] != 'all')
                        or ('leave' in e and (e['leave'] is not True or e.get('ruin', True) is not True))
-                       or ('stalker' in e and not (isinstance(e.get('count', 1), int) and e.get('count', 1) >= 1)))
+                       or ('stalker' in e and not (isinstance(e.get('count', 1), int) and e.get('count', 1) >= 1))
+                       # попутчик-вор: сколько монет уносит в первую же ночь
+                       or ('steals' in e and not ('companion' in e and isinstance(e['steals'], int) and e['steals'] >= 1)))
             who_ok = ('actor', 'each', 'party') if 'weapon' in e else ('actor', 'each')
-            if len(kinds) != 1 or bad_lives or bad_new or set(e) - {'lives', 'xp', 'coins', 'companion', 'strip', 'weapon', 'armor', 'leave', 'stalker', 'who', 'battles', 'to', 'ruin', 'count'} or e.get('who', 'actor') not in who_ok:
+            if len(kinds) != 1 or bad_lives or bad_new or set(e) - {'lives', 'xp', 'coins', 'companion', 'strip', 'weapon', 'armor', 'leave', 'stalker', 'who', 'battles', 'steals', 'to', 'ruin', 'count'} or e.get('who', 'actor') not in who_ok:
                 errs.append(f'{where}: последствие {e}')
             elif 'companion' in e and e['companion'] not in monsters:
                 errs.append(f'{where}: нет монстра-спутника {e["companion"]}')

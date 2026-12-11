@@ -178,3 +178,49 @@ describe('двойные награды', () => {
     expect(openChoices(t, P, [`${P}:2:open`])).toEqual([])
   })
 })
+
+describe('попутчик-вор', () => {
+  const pay = (s: GameSession) => s.bookEffects('zamok-zhretsov:8:b', s.state.heroes[0].uid)
+
+  it('Замок жрецов § 8: заплатили за совет — человек идёт с партией; о краже игрокам не говорят', () => {
+    const s = party()
+    const node = nodeOf('zamok-zhretsov', 8, 'b')
+    expect(effectsLabel(node.effects)).toBe('−5 монет, спутник: Человек на 3 боя')
+    expect(node.text.find((t) => /убегает, украв 20 монет/.test(t.t))?.gm).toBe(true)
+    const lines = pay(s)
+    expect(lines.join(' ')).toMatch(/К партии присоединяется Человек/)
+    expect(lines.join(' ')).not.toMatch(/укра|ноч/i)
+    expect(s.state.companions).toMatchObject([{ monsterId: 'chelovek', steals: 20 }])
+  })
+
+  it('в первую же ночь — отдых в трактире — убегает, украв 20 монет: берёт у тех, у кого больше', () => {
+    const s = party()
+    pay(s)
+    const [a, b] = s.state.heroes
+    a.money = 12
+    b.money = 15
+    for (const h of s.state.heroes.slice(2)) h.money = 0
+    s.restAll(1)
+    expect(s.state.companions).toEqual([])
+    // сутки отдыха — по 2 монеты с тех, у кого они есть; вор берёт 13 у второго и 7 у первого
+    expect([a.money, b.money]).toEqual([3, 0])
+    expect(s.state.log.some((e) => e.text === 'Ночью Человек убегает, украв 20 монет.')).toBe(true)
+  })
+
+  it('ночь в пути считается; у нищей партии красть нечего — он просто уходит', () => {
+    const s = party()
+    pay(s)
+    for (const h of s.state.heroes) h.money = 0
+    const next = s.world!.edges.find((e) => e.from === s.state.worldNodeId || e.to === s.state.worldNodeId)!
+    s.travelTo(next.from === s.state.worldNodeId ? next.to : next.from)
+    expect(s.state.companions).toEqual([])
+    expect(s.state.log.some((e) => e.text === 'Ночью Человек убегает.')).toBe(true)
+  })
+
+  it('обычный спутник ночью никуда не уходит', () => {
+    const s = party()
+    s.addCompanion('ork', 2)
+    s.restAll(1)
+    expect(s.state.companions).toHaveLength(1)
+  })
+})

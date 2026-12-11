@@ -4294,6 +4294,11 @@
        "effects": [
         {
          "coins": -5
+        },
+        {
+         "companion": "chelovek",
+         "battles": 3,
+         "steals": 20
         }
        ]
       }

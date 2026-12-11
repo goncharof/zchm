@@ -410,7 +410,24 @@ export class GameSession {
     }
     for (const c of this.state.companions) c.lives = Math.min(c.maxLives, c.lives + REST_LIVES_PER_DAY * days)
     this.state.day += days
+    this.nightfall()
     this.log(`Команда отдыхает в трактире: ${days} ${plural(days, 'сутки', 'суток', 'суток')} (2 монеты в сутки с каждого; +5 жизней и +5 маны в сутки). День ${this.state.day}.`)
+  }
+
+  /** Прошла ночь — отдых или день пути. Попутчик-вор уходит с монетами партии (Замок жрецов, § 8: «В первую же ночь
+   *  убегает, украв 20 монет»): берёт у тех, у кого больше, сколько найдёт */
+  private nightfall(): void {
+    for (const c of this.state.companions.filter((x) => x.steals)) {
+      let left = c.steals!
+      for (const h of this.heroes.filter((x) => !x.status.dead).sort((a, b) => b.money - a.money)) {
+        const take = Math.min(left, h.money)
+        h.money -= take
+        left -= take
+      }
+      const taken = c.steals! - left
+      this.state.companions = this.state.companions.filter((x) => x.uid !== c.uid)
+      this.log(`Ночью ${c.name} убегает${taken ? `, украв ${coinsWord(taken)}` : ''}.`)
+    }
   }
 
   // ---------- мир и локации ----------
@@ -444,6 +461,7 @@ export class GameSession {
     }
     const arrived = at === nodeId
     this.state.day += days
+    if (days > 0) this.nightfall()
     this.state.worldNodeId = at
     // карта открывается постепенно: партия запоминает все точки, через которые прошла
     this.state.seenNodes = [...new Set([...(this.state.seenNodes ?? []), ...route.nodes.slice(0, route.nodes.indexOf(at) + 1)])]
@@ -871,7 +889,7 @@ export class GameSession {
         // тайное последствие: в журнал и игрокам ничего не идёт, монстр объявится в первом же бою (startEncounter)
         ;(this.state.stalkers ??= []).push({ monsterId: e.stalker, count: e.count ?? 1 })
       } else {
-        this.addCompanion(e.companion, e.battles ?? 3)
+        this.addCompanion(e.companion, e.battles ?? 3, e.steals)
         out.push(`К партии присоединяется ${effectLabel(e).replace(/^спутник: /, '')}.`)
       }
     }
@@ -927,12 +945,13 @@ export class GameSession {
   }
 
   // ---------- спутники ----------
-  addCompanion(monsterId: string, battles = 3): void {
+  addCompanion(monsterId: string, battles = 3, steals?: number): void {
     if (!idx.monsterById.has(monsterId)) throw new GameError('Нет такого монстра')
     battles = this.int(battles, 50)
     const m = idx.monster(monsterId)
     const sameKind = this.state.companions.filter((c) => c.monsterId === monsterId).length
-    const c = { uid: uid('comp'), monsterId, name: sameKind ? `${m.name} ${sameKind + 1}` : m.name, lives: m.lives ?? 10, maxLives: m.lives ?? 10, battlesLeft: Math.max(1, Math.min(50, battles)) }
+    const loot = steals === undefined ? 0 : Math.max(0, this.int(steals, 10000))
+    const c = { uid: uid('comp'), monsterId, name: sameKind ? `${m.name} ${sameKind + 1}` : m.name, lives: m.lives ?? 10, maxLives: m.lives ?? 10, battlesLeft: Math.max(1, Math.min(50, battles)), ...(loot ? { steals: loot } : {}) }
     this.state.companions.push(c)
     this.log(`К партии присоединяется спутник: ${c.name} (${c.battlesLeft} ${plural(c.battlesLeft, 'бой', 'боя', 'боёв')}).`)
   }

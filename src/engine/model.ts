@@ -115,6 +115,8 @@ export interface Companion {
   lives: number
   maxLives: number
   battlesLeft: number
+  /** попутчик-вор: в первую же ночь (отдых или день пути) уходит, украв столько монет — GameSession.nightfall */
+  steals?: number
 }
 
 /** Призванное существо или иллюзия на стороне героев */
