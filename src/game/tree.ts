@@ -131,6 +131,15 @@ export function openChoices(root: BookNode, place: string, claimed: readonly str
   })
 }
 
+/** Этапы, противник которых не пускает партию из помещения вглубь, пока бой с ним не выигран: открытые этапы, где
+ *  монстры нападают сами (hints.attack), и этапы с пометкой `bars: true` — те стоят на пути и до выбора; `bars: false`
+ *  снимает запрет с напавшего, мимо которого книга велит бежать. ХАУСРУЛ (docs/RULES.md): бегство и поражение не
+ *  открывают дороги — «убежать от противника» значит отступить */
+export function guards(root: BookNode, place: string, claimed: readonly string[] = []): BookNode[] {
+  const open = new Set(openNodes(root, place, claimed).map((n) => n.id))
+  return allNodes(root).filter((n) => canFightHints(n.hints) && !hasResult(place, n.id, claimed, 'won') && (n.bars ?? (!!n.hints?.attack && open.has(n.id))))
+}
+
 /** Что в открытом параграфе обязательно, но ещё не разыграно, — встреча в пути не отпускает партию, пока это есть:
  *  `fight` — монстры нападают сами, а боя ещё не было; `dice` — не брошен кубик по списку исходов; `effects` — не
  *  приняты последствия открытого этапа; `luck` — не пройдена проверка удачи, неудача в которой чем-то грозит (у этапа

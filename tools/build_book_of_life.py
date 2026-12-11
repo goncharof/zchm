@@ -347,7 +347,7 @@ def apply_overrides(locations, issues):
 BOOK_DIR = os.path.join(os.path.dirname(__file__), 'book')
 DATA = os.path.join(ROOT, 'src', 'data')
 NODE_ON = {'enter', 'choice', 'win', 'lose', 'flee', 'ok', 'fail'}
-NODE_KEYS = {'id', 'on', 'label', 'text', 'teaser', 'hints', 'passWith', 'dice', 'effects', 'npcs', 'exclusive', 'goto', 'action', 'then'}
+NODE_KEYS = {'id', 'on', 'label', 'text', 'teaser', 'hints', 'passWith', 'dice', 'effects', 'npcs', 'exclusive', 'bars', 'goto', 'action', 'then'}
 HINT_KEYS = {'luck', 'bottles', 'coins', 'prices', 'monsters', 'monsterCounts', 'artifact', 'tavern', 'shop', 'scrolls', 'items', 'game', 'attack'}
 
 

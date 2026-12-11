@@ -19,6 +19,15 @@ export interface EncounterSpec {
 /** Немёртвые: на них действуют «Отворот мертвецов» и «Уничтожение мертвецов» */
 export const UNDEAD = new Set(['zombi', 'skelet', 'vampir', 'umertvie', 'upyr', 'vurdalak', 'mogilnik', 'rytsar-smerti', 'fantom', 'duh', 'ten', 'smert', 'kolesnitsa-smerti', 'zhnets'])
 
+/** Партию не замечают: «Невидимость» на каждом живом герое — или «Отворот мертвецов» на каждом, когда все встречные
+ *  мертвецы. Так проходят мимо тех, кто стоит на пути (GameSession.roomBlocked) */
+export function unnoticed(heroes: Hero[], monsterIds: readonly string[]): boolean {
+  const alive = heroes.filter((h) => !h.status.dead)
+  if (!alive.length || !monsterIds.length) return false
+  if (alive.every((h) => hasWard(h, 'invisible'))) return true
+  return monsterIds.every((m) => UNDEAD.has(m)) && alive.every((h) => hasWard(h, 'undead'))
+}
+
 export function entry(text: string, kind: LogEntry['kind'] = 'info'): LogEntry {
   return { t: Date.now(), text, kind }
 }

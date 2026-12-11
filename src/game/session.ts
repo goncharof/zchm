@@ -12,11 +12,11 @@ import * as inv from '@/engine/inventory'
 import { lastReceipt, shopStamp } from '@/engine/shop'
 import { k18, roll, rollFormula } from '@/engine/dice'
 import { castSpell, type CastResult } from '@/engine/spells'
-import { makeAlly, cleanupAfterCombat, grantRoundActions, heroRoll, endHeroesTurn as endHeroesTurnEngine, closeToMelee, finishCombat, heroAttack, heroFlee, heroSkip, markActed, monstersTurn, startCombat, type EncounterSpec } from '@/engine/combat'
+import { makeAlly, cleanupAfterCombat, grantRoundActions, heroRoll, endHeroesTurn as endHeroesTurnEngine, closeToMelee, finishCombat, heroAttack, heroFlee, heroSkip, markActed, monstersTurn, startCombat, unnoticed, type EncounterSpec } from '@/engine/combat'
 import { rollRoadEncounter, routeStops, shortestRoute, travelSpeed } from '@/engine/world'
 import { TROPHIES, takeLootItem } from '@/engine/loot'
 import { plural } from '@/ui/format'
-import { allNodes, effectLabel, findNode, gameHasOutcomes, gameLimit, gamesPlayed, paragraphTree } from './tree'
+import { allNodes, effectLabel, findNode, gameHasOutcomes, gameLimit, gamesPlayed, guards, paragraphTree, parentOf } from './tree'
 import { headingAfter, roomOf, secretKey, secretsIn, whyBlocked } from '@/engine/plans'
 import { DEAD_AT, REST_COST_PER_DAY, REST_LIVES_PER_DAY, REST_MANA_PER_DAY, SEARCH_LUCK, XP_ARTIFACT_FOUND, XP_TRAP_FOUND } from '@/engine/rules'
 import { livesWord, xpWord, coinsWord } from '@/engine/words'
@@ -112,6 +112,10 @@ const QUICK_PARTY: { name: string; classId: string; kit: { kind: 'weapon' | 'arm
 
 export class GameSession {
   constructor(public state: GameState, public world: WorldMap | null) {}
+
+  /** За столом есть ведущий, который сам решает судьбу партии (живой или ИИ — ставит сервер, server/rooms.ts): правила,
+   *  которые в игре без него исполняет движок (павших на поле боя добивают), он применяет сам */
+  gmDecides = false
 
   // ---------- служебное ----------
   get heroes(): Hero[] { return this.state.heroes }
@@ -493,7 +497,19 @@ export class GameSession {
     if (this.state.room !== n) this.noFight()
     const why = this.roomBlocked(n)
     if (why) throw new GameError(why)
+    this.sneakPast(n)
     this.placeIn(n)
+  }
+  /** Партия уходит вглубь мимо тех, кто стоит на пути, незамеченной (guardsHere пуст только из-за чар): «Невидимость»
+   *  и «Отворот мертвецов» держатся до ближайшей схватки — ХАУСРУЛ: проход мимо стража и есть эта схватка, чары
+   *  рассеиваются. Иначе одного заклинания хватало бы на все залы подряд */
+  private sneakPast(n: number): void {
+    const locId = this.state.locationId
+    const p = locId && this.state.room != null ? idx.locationById.get(locId)?.paragraphs.find((x) => x.n === this.state.room) : undefined
+    if (!p || !locId || n === this.state.room || (this.state.visited[locId] ?? []).includes(n) || this.state.gmMode || !idx.planById.has(locId)) return
+    if (!guards(paragraphTree(p), `${locId}:${p.n}`, this.state.claimed ?? []).length || this.guardsHere().length) return
+    for (const h of this.heroes) h.buffs = h.buffs.filter((b) => !(b.stat === 'ward' && (b.ward === 'invisible' || b.ward === 'undead')))
+    this.log('Партия проскальзывает мимо незамеченной — и чары рассеиваются.', 'spell')
   }
   /** Поставить партию в помещение без проверки пути — для ведущих, которые проверили его сами (roomBlocked).
    *  visit = false: партия уже стоит там, но помещение ещё не разыграно (ИИ-ведущий отмечает его после удачного хода) */
@@ -526,7 +542,27 @@ export class GameSession {
     const locId = this.state.locationId
     const plan = locId ? idx.planById.get(locId) : undefined
     if (!plan || !locId || this.state.gmMode) return null
-    return whyBlocked(plan, { room: this.state.room, visited: this.state.visited[locId] ?? [], found: this.state.secrets }, Number(n), this.bookTargets())
+    n = Number(n)
+    const visited = this.state.visited[locId] ?? []
+    const targets = this.bookTargets()
+    const why = whyBlocked(plan, { room: this.state.room, visited, found: this.state.secrets }, n, targets)
+    if (why) return why
+    // ХАУСРУЛ: мимо тех, кто напал или стоит на пути, вглубь не пройти, пока бой не выигран. Бегство (стр. 18:
+    // «убежать от противника») и поражение дороги не открывают: назад, в пройденные помещения, — можно
+    if (n !== this.state.room && !visited.includes(n) && !targets.includes(n)) {
+      const foes = this.guardsHere()
+      if (foes.length) return `Дальше не пройти: на пути ${foes.map((f) => `${idx.monster(f.id).name}${f.count > 1 ? ` ×${f.count}` : ''}`).join(', ')}. Сначала выиграйте бой — или вернитесь туда, где уже были.`
+    }
+    return null
+  }
+  /** Кто не пускает партию вглубь из помещения, где она стоит (src/game/tree.ts, guards). Пусто — путь свободен; под
+   *  «Невидимостью» (или «Отворотом мертвецов» мимо мертвецов) на всех живых героях партию не замечают */
+  guardsHere(): { id: string; count: number }[] {
+    const locId = this.state.locationId
+    const p = locId && this.state.room != null ? idx.locationById.get(locId)?.paragraphs.find((x) => x.n === this.state.room) : undefined
+    if (!p) return []
+    const foes = guards(paragraphTree(p), `${locId}:${p.n}`, this.state.claimed ?? []).flatMap((node) => (node.hints?.monsters ?? []).filter((m) => !idx.monsterById.get(m)?.special).map((id) => ({ id, count: node.hints?.monsterCounts?.[id] ?? 1 })))
+    return unnoticed(this.heroes, foes.map((f) => f.id)) ? [] : foes
   }
   private revealSecret(locId: string, a: number, b: number): boolean {
     const key = secretKey(locId, a, b)
@@ -1072,6 +1108,29 @@ export class GameSession {
     if (combat.bookPlace) this.mark(`${combat.bookPlace}:${combat.finished === 'victory' ? 'won' : combat.finished === 'fled' ? 'fled' : 'lost'}`)
     this.logAll(finishCombat(combat, this.heroes, idx))
     this.state.combat = null
+    // ХАУСРУЛ: поражение. Стр. 7: без сознания герой «неспособен двигаться и защищаться» и «может быть вылечен своими
+    // спутниками». Полегли все и никто не ушёл — помочь некому, партия гибнет. Если хоть один герой сбежал, он выносит
+    // лежащих с поля боя: они живы, но без сознания. Исключения: исход «проиграли» в книге (судьбу решает она) и
+    // ведущий за столом (решает он)
+    if (combat.finished === 'defeat' && !this.state.gmMode && !this.gmDecides && !this.loseByBook(combat.bookPlace)) {
+      const fallen = this.heroes.filter((h) => !h.status.dead && !isConscious(h) && !combat.escaped.includes(h.uid))
+      const carriers = this.heroes.filter((h) => !h.status.dead && combat.escaped.includes(h.uid))
+      if (fallen.length && carriers.length) this.log(`${carriers.map((h) => h.name).join(', ')}: ${carriers.length > 1 ? 'уносят' : 'уносит'} с поля боя тех, кто без сознания, — ${fallen.map((h) => h.name).join(', ')}.`)
+      else if (fallen.length) {
+        for (const h of fallen) { h.lives = DEAD_AT; changeLives(h, 0) }
+        this.log(`Поле боя осталось за врагом, и помочь павшим некому: ${fallen.map((h) => h.name).join(', ')} — ${fallen.length > 1 ? 'погибают' : 'погибает'}.`, 'death')
+      }
+    }
+  }
+  /** У этапа книги, где шёл бой, или у этапа выше есть исход «проиграли» (`on: lose`) — тогда поражение разыгрывает книга */
+  private loseByBook(place?: string): boolean {
+    if (!place) return false
+    const [loc, n, ...rest] = place.split(':')
+    const p = idx.locationById.get(loc)?.paragraphs.find((x) => x.n === Number(n))
+    if (!p) return false
+    const tree = paragraphTree(p)
+    for (let node = findNode(tree, rest.join(':')); node; node = parentOf(tree, node.id)) if ((node.then ?? []).some((c) => c.on === 'lose')) return true
+    return false
   }
   abortCombat(): void {
     const combat = this.requireCombat()

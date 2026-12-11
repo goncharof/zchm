@@ -185,7 +185,10 @@ export class Room {
   constructor(public code: string, public gm: GmMode, public state: GameState, public world: WorldMap | null) {}
 
   session(): GameSession {
-    return new GameSession(this.state, this.world)
+    const s = new GameSession(this.state, this.world)
+    // живой и ИИ-ведущий сами решают, что стало с проигравшей партией; без них это делает движок
+    s.gmDecides = this.gm === 'human' || this.gm === 'ai'
+    return s
   }
 
   addPlayer(name: string, isHost: boolean): Player {
