@@ -6,7 +6,7 @@ import { addToInventory, equip } from '@/engine/inventory'
 import { heroDefense } from '@/engine/character'
 import { classGearRule, lastReceipt, ownedOf, shopFit } from '@/engine/shop'
 import { seededRng, setRng } from '@/engine/dice'
-import { GameSession, blankGame } from '@/game/session'
+import { COMMANDS, GameSession, blankGame } from '@/game/session'
 
 function shop() {
   setRng(seededRng(5))
@@ -183,5 +183,33 @@ describe('лавка: возврат покупки', () => {
     expect(() => s.refundItem(w.uid, 'armor', 'laty')).toThrow(/куплено здесь/)
     expect(w.money).toBe(985)
     expect(ownedOf(w, 'armor', 'schit')).toEqual({ worn: 1, bag: 0 })
+  })
+})
+
+describe('монеты товарищу', () => {
+  it('герой передаёт монеты другому: кошельки у каждого свои, а платить в трактире и лавке надо каждому', () => {
+    const { s, w, m } = shop()
+    m.money = 0
+    s.giveCoins(w.uid, m.uid, 300)
+    expect([w.money, m.money]).toEqual([700, 300])
+    expect(s.state.log.at(-1)!.text).toBe('Конан передаёт 300 монет — Мерлин.')
+    expect(COMMANDS.giveCoins).toBe('owner')
+  })
+
+  it('больше, чем есть, не передать; дробное, отрицательное и нулевое число отклоняются', () => {
+    const { s, w, m } = shop()
+    expect(() => s.giveCoins(w.uid, m.uid, 1001)).toThrow(/не хватает монет/)
+    for (const bad of [0, -5, 2.5, Number.NaN, '10x' as unknown as number]) expect(() => s.giveCoins(w.uid, m.uid, bad)).toThrow(/Неверное количество/)
+    expect([w.money, m.money]).toEqual([1000, 1000])
+  })
+
+  it('кошелёк погибшего забирают, а погибшему монет не дают; самому себе — ничего не происходит', () => {
+    const { s, w, m } = shop()
+    m.status.dead = true
+    expect(() => s.giveCoins(w.uid, m.uid, 10)).toThrow(/погиб/)
+    s.giveCoins(m.uid, w.uid, 1000)
+    expect([w.money, m.money]).toEqual([2000, 0])
+    s.giveCoins(w.uid, w.uid, 500)
+    expect(w.money).toBe(2000)
   })
 })

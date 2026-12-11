@@ -301,6 +301,9 @@ td.inv-actions button + button { margin-left: .3rem; }
 /* характеристики, которые пока равны нулю, — строкой под плитками */
 .stat-zero { margin: .35rem 0 0; }
 .stat-zero::first-letter { text-transform: uppercase; }
+/* передать монеты товарищу — строка под характеристиками листа героя */
+.coin-give { margin-top: .5rem; }
+.coin-give input { width: 5rem; }
 @media (max-width: 640px) {
   table.list tr.inv-row { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); }
   table.list tr.inv-row td { border-bottom: none; }

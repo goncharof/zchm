@@ -329,6 +329,7 @@ export const useGameStore = defineStore('game', () => {
     giveItem: (heroUid: string, kind: InventoryKind, ref: string, qty = 1, identified?: boolean) => cmd('giveItem', heroUid, kind, ref, qty, identified),
     dropItem: (heroUid: string, entryUid: string, qty = 1) => cmd('dropItem', heroUid, entryUid, qty),
     transferItem: (fromUid: string, toUid: string, entryUid: string) => cmd('transferItem', fromUid, toUid, entryUid),
+    giveCoins: (fromUid: string, toUid: string, amount: number) => cmd('giveCoins', fromUid, toUid, amount),
     drink: (heroUid: string, entryUid: string) => cmd('drink', heroUid, entryUid),
     identifyBottle: (heroUid: string, entryUid: string) => cmd('identifyBottle', heroUid, entryUid),
     copyScroll: (heroUid: string, entryUid: string) => cmd('copyScroll', heroUid, entryUid),

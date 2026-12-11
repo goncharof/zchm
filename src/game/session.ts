@@ -302,6 +302,20 @@ export class GameSession {
     const moved = inv.addToInventory(to, kind, ref, qty, { ...(identified !== undefined ? { identified } : {}), ...(poisoned ? { poisoned } : {}), ...(verdict ? { verdict } : {}) })
     this.log(`${from.name} передаёт ${inv.entryName(moved, idx)}${qty > 1 ? ` ×${qty}` : ''} — ${to.name}.`)
   }
+  /** Передать монеты товарищу. Кошелёк у каждого героя свой (стр. 16: трактир — «2 монеты с персонажа»), а находку
+   *  берёт один: без передачи остальным нечем платить за отдых и снаряжение. Кошелёк погибшего или лежащего без
+   *  сознания товарищи забирают; погибшему монет не дают */
+  giveCoins(fromUid: string, toUid: string, amount: number): void {
+    const from = this.hero(fromUid)
+    const to = this.hero(toUid)
+    amount = this.qty(amount, 100000)
+    if (from.uid === to.uid) return
+    if (to.status.dead) throw new GameError(`${to.name} погиб — монеты ему не нужны`)
+    if (from.money < amount) throw new GameError(`У ${from.name} не хватает монет`)
+    from.money -= amount
+    to.money += amount
+    this.log(`${from.name} передаёт ${coinsWord(amount)} — ${to.name}.`)
+  }
   drink(heroUid: string, entryUid: string): void {
     const h = this.hero(heroUid)
     if (!isConscious(h)) throw new GameError(`${h.name} не может пить: ${h.status.dead ? 'погиб' : 'без сознания'}`)
@@ -1095,7 +1109,7 @@ export const COMMANDS = {
   note: 'party', setAllowDuplicateClasses: 'host', setStart: 'party',
   addHero: 'party', removeHero: 'owner', renameHero: 'owner',
   newGame: 'host', quickStart: 'host', toggleGm: 'host',
-  buyItem: 'owner', refundItem: 'owner', sellItem: 'owner', equipItem: 'owner', unequipItem: 'owner', dropItem: 'owner', transferItem: 'owner',
+  buyItem: 'owner', refundItem: 'owner', sellItem: 'owner', equipItem: 'owner', unequipItem: 'owner', dropItem: 'owner', transferItem: 'owner', giveCoins: 'owner',
   drink: 'owner', identifyBottle: 'owner', copyScroll: 'owner', learnSpell: 'owner', useAntidote: 'owner', useParalysisPotion: 'owner', poisonWeapon: 'owner',
   adjustLives: 'gm', adjustMana: 'gm', adjustMoney: 'gm', giveXp: 'gm', giveItem: 'gm',
   restAll: 'party', travelTo: 'party', enterLocation: 'party', leaveLocation: 'party', moveTo: 'party', searchRoom: 'party', placeIn: 'gm', markVisited: 'party', dismissRoad: 'party',

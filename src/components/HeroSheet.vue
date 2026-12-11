@@ -23,6 +23,10 @@ const owner = computed(() => store.ownerOf(props.hero.uid))
  *  ведущего», в сети — хозяин комнаты с ведущим-человеком */
 const gmTools = computed(() => store.gmTools)
 const transferTo = ref('')
+/** передать монеты товарищу: кошельки у героев свои, а платить в трактире и лавке надо каждому */
+const coins = ref(10)
+const coinsTo = ref('')
+const mates = computed(() => store.heroes.filter((x) => x.uid !== props.hero.uid && !x.status.dead))
 /** распознаватель напитков есть у кого-то в партии (иначе кнопка «Распознать» только ругалась бы) */
 const hasRecognizer = computed(() => store.heroes.some((x) => x.inventory.some((i) => i.kind === 'item' && i.ref === 'raspoznavatel-napitkov')))
 const renaming = ref(false)
@@ -114,6 +118,15 @@ const statusText = computed(() => {
       <div v-if="!next"><span>Опыт</span><b>{{ hero.xp }}</b></div>
     </div>
     <p v-if="zeroStats.length" class="small muted stat-zero">{{ zeroStats.join(', ') }} — 0</p>
+    <div v-if="!ro && hero.money > 0 && mates.length" class="row small coin-give">
+      <span class="muted">Передать монеты</span>
+      <input v-model.number="coins" type="number" min="1" :max="hero.money" class="small" aria-label="Сколько монет передать" />
+      <select v-model="coinsTo" class="small" aria-label="Кому передать монеты">
+        <option value="">кому…</option>
+        <option v-for="h in mates" :key="h.uid" :value="h.uid">{{ h.name }}</option>
+      </select>
+      <button class="small" :disabled="!coinsTo || !(coins >= 1) || coins > hero.money" @click="act(() => store.giveCoins(hero.uid, coinsTo, Math.floor(coins)))">Передать</button>
+    </div>
 
     <div v-if="hero.buffs.length" class="row small" style="margin-top:.4rem"><span class="muted">Эффекты:</span><span v-for="(b, i) in hero.buffs" :key="i" class="badge accent">{{ b.source }}</span></div>
     <div v-if="hero.pendingSpellPicks > 0 && !ro" class="row" style="margin-top:.6rem">
