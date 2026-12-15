@@ -486,7 +486,9 @@ def apply_trees(locations, raw, issues):
     # нападения (hints.attack) в ручных деревьях размечены в файлах (tools/mark_attacks.py по тем же глаголам), не на лету
     ctx = {'monsters': {m['id'] for m in bestiary},
            'items': {'weapon': {x['id'] for x in load('weapons.json')}, 'armor': {x['id'] for x in load('armor.json')},
-                     'item': {x['id'] for x in load('items.json')}, 'scroll': {x['id'] for x in load('spells.json')}}}
+                     'item': {x['id'] for x in load('items.json')}, 'scroll': {x['id'] for x in load('spells.json')},
+                     # вещи только на продажу (кольцо волшебника): список — в src/engine/loot.ts, TROPHIES
+                     'trophy': set(re.findall(r"^  '([a-z0-9-]+)': \{ name:", open(os.path.join(ROOT, 'src', 'engine', 'loot.ts'), encoding='utf-8').read(), re.M))}}
     with open(OVERRIDES, encoding='utf-8') as f:
         overridden = set(json.load(f))
     by_id = {l['id']: l for l in locations}

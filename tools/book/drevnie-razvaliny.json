@@ -681,7 +681,15 @@
   ],
   "npcs": [
    "troll"
-  ]
+  ],
+  "hints": {
+   "items": [
+    {
+     "kind": "weapon",
+     "id": "volshebnyy-mech-trollya"
+    }
+   ]
+  }
  },
  "24": {
   "id": "a",

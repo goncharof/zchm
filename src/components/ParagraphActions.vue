@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { idx } from '@/data'
+import { TROPHIES } from '@/engine/loot'
 import type { Caster, ParagraphHints } from '@/types'
 import type { EncounterSpec } from '@/engine/combat'
 import { useGameStore } from '@/stores/game'
@@ -78,7 +79,7 @@ function fight(ids: string[]) {
   const specs = ids.map((monsterId) => ({ monsterId, count: counts.value[monsterId] ?? 1 })).filter((s) => s.count > 0)
   if (specs.length) emit('fight', specs)
 }
-const itemName = (it: { kind: 'weapon' | 'armor' | 'item' | 'scroll'; id: string }) => it.kind === 'scroll' ? `свиток «${idx.spellById.get(it.id)?.name ?? it.id}»` : (it.kind === 'weapon' ? idx.weaponById : it.kind === 'armor' ? idx.armorById : idx.itemById).get(it.id)?.name ?? it.id
+const itemName = (it: { kind: 'weapon' | 'armor' | 'item' | 'scroll' | 'trophy'; id: string }) => it.kind === 'scroll' ? `свиток «${idx.spellById.get(it.id)?.name ?? it.id}»` : it.kind === 'trophy' ? TROPHIES[it.id]?.name ?? it.id : (it.kind === 'weapon' ? idx.weaponById : it.kind === 'armor' ? idx.armorById : idx.itemById).get(it.id)?.name ?? it.id
 const has = computed(() => !!props.hints && Object.values(props.hints).some((v) => (Array.isArray(v) ? v.length : !!v)))
 </script>
 

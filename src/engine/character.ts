@@ -144,6 +144,11 @@ export interface HandWeapon {
   ammoLeft?: number
   /** метательное оружие, которое улетает при броске (дротик, копьё в слоте метательного) */
   thrown?: boolean
+  /** вещь Книги Жизни (src/types.ts, Weapon): урон без прибавок, расходуется, бьёт и по владельцу */
+  fixed?: boolean
+  spent?: boolean
+  spentText?: string
+  selfDamage?: number
 }
 
 export const BOW_GROUPS = ['bow', 'crossbow']
@@ -199,6 +204,7 @@ export function heroWeapons(hero: Hero, idx: DataIndex): HandWeapon[] {
         slot, entry: e, name: w.name, attacks: w.attacks, ranged: !!w.ranged || thrown, hand: w.hand,
         accuracyBonus: (w.accuracyBonus ?? 0) + ammoBonus, poisoned: needsAmmo ? !!ammo?.poisoned : e.poisoned,
         needsAmmo, ammoEntry: ammo, thrown, ammoLeft: needsAmmo ? arrowsLeft(hero) : thrown ? e.qty : undefined,
+        ...(w.alwaysHits ? { alwaysHits: true } : {}), ...(w.fixed ? { fixed: true } : {}), ...(w.spent ? { spent: true, spentText: w.spentText } : {}), ...(w.selfDamage ? { selfDamage: w.selfDamage } : {}),
       })
     } else if (e.kind === 'artifact') {
       const a = idx.artifact(parseInt(e.ref, 10))
@@ -228,7 +234,7 @@ export function heroWeapons(hero: Hero, idx: DataIndex): HandWeapon[] {
 export const UNARMED: number[] = [1, 1, 1, 2, 2, 2]
 
 export function canUseWeapon(cls: CharacterClass, w: Weapon): boolean {
-  if (w.group === 'ammo') return true
+  if (w.group === 'ammo' || w.anyClass) return true
   if (w.ranged) {
     if (cls.allowedRangedGroups === 'none') return false
     if (cls.allowedRangedGroups !== 'all' && !cls.allowedRangedGroups.includes(w.group)) return false

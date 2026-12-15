@@ -98,7 +98,7 @@ function needRoll(h: Hero, slot: string) {
   if (!targetMonster.value) return ''
   const w = slot === 'unarmed' ? null : heroWeapons(h, idx).find((x) => x.slot === slot) ?? null
   const n = toHit(h, w, targetMonster.value, idx)
-  return n <= 1 ? 'попадает всегда' : `нужно ${n}+`
+  return n <= 1 || w?.alwaysHits ? 'попадает всегда' : `нужно ${n}+`
 }
 function weaponReady(w: ReturnType<typeof heroWeapons>[number]) {
   if (!c.value) return false

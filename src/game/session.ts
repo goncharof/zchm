@@ -290,6 +290,9 @@ export class GameSession {
       : kind === 'artifact' ? idx.artifactByN.has(Number(ref)) : false
     if (!known) throw new GameError(`Нет такой вещи: ${kind}/${ref}`)
     qty = this.qty(qty)
+    // вещь книги с числом применений (коробочка — 5 понюшек, шишек — от 2 до 36): одна находка — столько штук
+    const uses = kind === 'weapon' ? idx.weapon(ref).uses : undefined
+    if (uses && qty === 1) qty = typeof uses === 'number' ? uses : rollFormula(uses).total
     const e = inv.addToInventory(h, kind, ref, qty, identified === undefined ? {} : { identified: !!identified })
     this.log(`${h.name} получает: ${inv.entryName(e, idx)}${qty > 1 ? ` ×${qty}` : ''}.`)
   }

@@ -13,6 +13,8 @@ export const TROPHIES: Record<string, { name: string; price: number }> = {
   'shkura-gargulisa': { name: 'шкура гаргулиса', price: 20 },
   // «Шкура саблезубого тигра стоит 50 монет»
   'shkura-sablezubogo-tigra': { name: 'шкура саблезубого тигра', price: 50 },
+  // Дорога, § 88: волшебник потерял кольцо — «кольцо стоит 30 монет»
+  'koltso-volshebnika': { name: 'кольцо волшебника', price: 30 },
 }
 
 export type LootKind = Extract<InventoryKind, 'weapon' | 'armor' | 'trophy'>

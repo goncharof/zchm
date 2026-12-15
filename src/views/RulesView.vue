@@ -74,7 +74,7 @@ function bonus(b?: Record<string, number>) {
         <h2>Оружие и доспехи</h2>
         <p class="small muted">Руки: любая — можно взять два таких; правая — во второй руке щит или оружие «для любой руки»; двуручное — без щита и второго оружия.</p>
         <table class="list small"><thead><tr><th>Оружие</th><th>Атаки (к6)</th><th>Рука</th><th>Цена</th></tr></thead>
-          <tbody><tr v-for="w in gameData.weapons.filter(x => x.attacks)" :key="w.id"><td data-label="Оружие">{{ w.name }}</td><td data-label="Атаки">{{ attacksStr(w.attacks) }}</td><td data-label="Рука" class="small">{{ w.ranged ? 'метательное' : w.hand ? HAND_NAMES[w.hand] : '' }}</td><td data-label="Цена">{{ w.price }}</td></tr></tbody></table>
+          <tbody><tr v-for="w in gameData.weapons.filter(x => x.attacks && !x.book)" :key="w.id"><td data-label="Оружие">{{ w.name }}</td><td data-label="Атаки">{{ attacksStr(w.attacks) }}</td><td data-label="Рука" class="small">{{ w.ranged ? 'метательное' : w.hand ? HAND_NAMES[w.hand] : '' }}</td><td data-label="Цена">{{ w.price }}</td></tr></tbody></table>
         <table class="list small" style="margin-top:.6rem"><thead><tr><th>Доспех</th><th>Защита</th><th>Цена</th></tr></thead>
           <tbody><tr v-for="a in gameData.armor" :key="a.id"><td data-label="Доспех">{{ a.name }}</td><td data-label="Защита">{{ a.defense ?? (a.defenseBonus ? `+${a.defenseBonus}` : a.strengthBonus ? `сила +${a.strengthBonus}` : '') }}</td><td data-label="Цена">{{ a.price }}</td></tr></tbody></table>
       </div>

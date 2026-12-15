@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { gameData, idx } from '@/data'
 import { paragraphText } from '@/game/book'
 import { allNodes } from '@/game/tree'
+import { TROPHIES } from '@/engine/loot'
 import overrides from '../tools/book_overrides.json'
 import world from '@/data/world.json'
 import type { ParagraphHints, WorldMap } from '@/types'
@@ -63,7 +64,7 @@ describe('данные игры', () => {
         expect(n, where).toBeGreaterThan(1)
       }
       for (const b of h?.bottles ?? []) expect(b >= 1 && b <= 6, where).toBe(true)
-      for (const it of h?.items ?? []) expect((it.kind === 'weapon' ? idx.weaponById : it.kind === 'armor' ? idx.armorById : it.kind === 'scroll' ? idx.spellById : idx.itemById).has(it.id), `${where}: ${it.id}`).toBe(true)
+      for (const it of h?.items ?? []) expect(it.kind === 'trophy' ? Object.hasOwn(TROPHIES, it.id) : (it.kind === 'weapon' ? idx.weaponById : it.kind === 'armor' ? idx.armorById : it.kind === 'scroll' ? idx.spellById : idx.itemById).has(it.id), `${where}: ${it.id}`).toBe(true)
     }
     for (const l of gameData.locations) {
       const ns = l.paragraphs.map((p) => p.n)

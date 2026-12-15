@@ -24,6 +24,7 @@ import type { BookNode, WorldMap } from '@/types'
 import { allNodes, canFightHints, choicesClosed, diceKey, findNode, gameHasOutcomes, nodeFullText, openNodes, paragraphTree, parentOf, rollOf } from '@/game/tree'
 import { blankGame } from '@/game/session'
 import { checkEnd } from '@/engine/combat'
+import { TROPHIES } from '@/engine/loot'
 import { seededRng, setRng } from '@/engine/dice'
 import { Room } from '../../server/rooms'
 import { ScriptedGm, luckPenalty } from '../../server/gm/script'
@@ -163,6 +164,7 @@ const repeatOption = (tree: BookNode, n: BookNode) => !!rollOf(n) && !!parentOf(
 const MONSTER = (id: string) => idx.monsterById.has(id)
 const ITEM: Record<string, (id: string) => boolean> = {
   weapon: (id) => idx.weaponById.has(id), armor: (id) => idx.armorById.has(id), item: (id) => idx.itemById.has(id), scroll: (id) => idx.spellById.has(id),
+  trophy: (id) => Object.hasOwn(TROPHIES, id),
 }
 
 /** Целостность дерева: подписи, кубики, ссылки */
@@ -274,7 +276,7 @@ export const CHECKED: Record<string, string> = {
   'broshennyy-gorod:23:a:coins': '15 монет хозяина таверны: боя с ним книга не даёт',
   'broshennyy-gorod:36:b2:xp': '«1/2 очков опыта» за бой союзников не считается: спутник бьётся один бой',
   'broshennyy-gorod:36:c2:xp': '«1/2 очков опыта» за бой союзников не считается: спутник бьётся один бой',
-  'doroga:3:p:lives': 'коробочка (напавший теряет 7 жизней, 5 раз) — особая вещь книги, в данных её нет',
+  'doroga:3:a:lives': 'коробочка выдаётся находкой: 7 жизней у напавшего отнимает она сама, в бою',
   'doroga:38:p:coins': 'гном проваливается под землю, что бы партия ни ответила',
   'doroga:54:h1:bottle': 'что лежит в доме мирных жителей: боя с ними книга не даёт',
   'doroga:54:h1:coins': 'что лежит в доме мирных жителей: боя с ними книга не даёт',
@@ -282,10 +284,10 @@ export const CHECKED: Record<string, string> = {
   'doroga:54:h4:coins': 'что лежит в доме мирных жителей: боя с ними книга не даёт',
   'doroga:54:h5:bottle': 'что лежит в доме мирных жителей: боя с ними книга не даёт',
   'doroga:58:b:coins': '18 разбойников: бой до первого попадания записан исходом (половина денег), их 140 монет остаются им',
-  'doroga:88:1:coins': 'кольцо стоит 30 монет: такой вещи в данных нет, награда за возврат — 20',
-  'doroga:92:c:lives': 'волшебная клюка — особая вещь книги, в данных её нет',
+  'doroga:88:c:coins': '30 монет — цена кольца: оно достаётся тому, кто его не вернул; за возврат — 20',
+  'doroga:92:c:lives': 'волшебная клюка выдаётся находкой: 15 жизней противнику и 2 владельцу отнимает её удар в бою',
   'doroga:96:p:coins': 'торговец покупает на 10 монет дороже: цены лавки одни на всю игру',
-  'doroga:121:b:lives': 'шишки — особое оружие книги, в данных его нет',
+  'doroga:121:b:lives': 'шишки выдаются находкой: жизни отнимает бросок шишки в бою',
 }
 /** Ключ места «для ручной проверки» в CHECKED */
 export const checkKey = (f: Finding) => `${f.loc}:${f.n}:${f.id ?? ''}:${f.kind ?? ''}`

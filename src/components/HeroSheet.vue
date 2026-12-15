@@ -49,7 +49,8 @@ const stats = computed(() => [
 const zeroStats = computed(() => stats.value.filter((s) => !s.value).map((s) => s.name.toLowerCase()))
 
 function detail(e: InventoryEntry): string {
-  if (e.kind === 'weapon') { const w = idx.weapon(e.ref); return w.attacks ? `атаки ${attacksStr(w.attacks)}` : '' }
+  // вещь Книги Жизни: что она делает, а не только таблица атак
+  if (e.kind === 'weapon') { const w = idx.weapon(e.ref); return [w.attacks && !w.fixed ? `атаки ${attacksStr(w.attacks)}` : '', w.book ? w.note ?? '' : ''].filter(Boolean).join('; ') }
   if (e.kind === 'armor') { const a = idx.armor(e.ref); return a.defense ? `защита ${a.defense}` : a.defenseBonus ? `защита +${a.defenseBonus}` : a.strengthBonus ? `сила +${a.strengthBonus}` : '' }
   if (e.kind === 'artifact') { const a = idx.artifact(parseInt(e.ref, 10)); return [a.attacks && `атаки ${attacksStr(a.attacks)}`, a.defense && `защита ${a.defense}`, a.defenseBonus && `защита +${a.defenseBonus}`, a.strengthBonus && `сила +${a.strengthBonus}`, a.luckBonus && `удача +${a.luckBonus}`, a.accuracyBonus && `меткость +${a.accuracyBonus}`].filter(Boolean).join(', ') }
   if (e.kind === 'scroll') { const s = idx.spell(e.ref); return `${s.level} ур.` }

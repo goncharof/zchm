@@ -9,6 +9,7 @@ import { choicesClosed, diceKey, gameLimit, gamesPlayed, hasResult, nodeFullText
 import type { Hero } from '@/engine/model'
 import { plural } from '@/ui/format'
 import { REL_GO, isYard, lookAround, secretsIn, type ExitView } from '@/engine/plans'
+import { TROPHIES } from '@/engine/loot'
 import type { Room, ScriptAction } from '../rooms'
 
 export const LEAVE_OFFER: Offer = { label: '🚪 Покинуть локацию', action: { t: 'leave' } }
@@ -121,7 +122,7 @@ export function hintOffers(h: ParagraphHints | undefined, place?: Place, text = 
   return out
 }
 
-export const itemName = (kind: 'weapon' | 'armor' | 'item' | 'scroll', id: string) => kind === 'scroll' ? `свиток «${idx.spellById.get(id)?.name ?? id}»` : (kind === 'weapon' ? idx.weaponById : kind === 'armor' ? idx.armorById : idx.itemById).get(id)?.name ?? id
+export const itemName = (kind: 'weapon' | 'armor' | 'item' | 'scroll' | 'trophy', id: string) => kind === 'scroll' ? `свиток «${idx.spellById.get(id)?.name ?? id}»` : kind === 'trophy' ? TROPHIES[id]?.name ?? id : (kind === 'weapon' ? idx.weaponById : kind === 'armor' ? idx.armorById : idx.itemById).get(id)?.name ?? id
 
 /** Кнопки открытого этапа: механика из подсказок (бой — пока не выигран, проверка удачи — пока не пройдена), бросок
  *  по списку — пока не брошен (списки «для каждого» — сколько угодно), невыбранные варианты-дети */

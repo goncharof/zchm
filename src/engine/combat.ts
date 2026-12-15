@@ -283,18 +283,22 @@ export function heroAttack(state: CombatState, hero: Hero, heroes: Hero[], weapo
         const next = hero.inventory.find((e) => e.kind === 'weapon' && e.ref === thrownRef && e.qty > 0)
         if (next && w.slot !== 'spell') hero.equipment[w.slot] = next.uid
       }
-      // брошенное ложится на поле боя; отравленный дротик при промахе утерян (стр. 22) — подбирается только попавший
-      if (!poisonedShot) addRecover(state, hero.uid, thrownRef, 1)
+      // брошенное ложится на поле боя; отравленный дротик при промахе утерян (стр. 22) — подбирается только попавший;
+      // вещь книги (понюшка из коробочки, шишка) расходуется совсем
+      if (!poisonedShot && !w.spent) addRecover(state, hero.uid, thrownRef, 1)
     }
     const r = heroRoll(hero)
     // ХАУСРУЛ: по спящему, парализованному или окаменевшему противнику попадают автоматически
     const hit = w?.alwaysHits || helpless || r + bonus >= need
-    out.log.push(entry(`${hero.name} атакует ${target.name} (${name}): к18 = ${r}${bonus ? ` + ${bonus}` : ''} против защиты ${need} — ${hit ? (helpless ? 'беззащитная цель, попадание' : 'попадание') : 'промах'}.`, hit ? 'hit' : 'miss'))
+    // оружие, которое попадает всегда (коробочка, артефакт), броска не показывает: «к18 = 3 против защиты 15 — попадание» читалось бы ошибкой
+    out.log.push(w?.alwaysHits
+      ? entry(`${hero.name} атакует ${target.name} (${name}): попадает без броска.`, 'hit')
+      : entry(`${hero.name} атакует ${target.name} (${name}): к18 = ${r}${bonus ? ` + ${bonus}` : ''} против защиты ${need} — ${hit ? (helpless ? 'беззащитная цель, попадание' : 'попадание') : 'промах'}.`, hit ? 'hit' : 'miss'))
     if (!hit) continue
     out.hit = true
     // ХАУСРУЛ: попавшие стрелы можно подобрать после победы, промахнувшиеся теряются
     if (arrowRef) addRecover(state, hero.uid, arrowRef, 1)
-    if (thrownRef && poisonedShot) addRecover(state, hero.uid, thrownRef, 1)
+    if (thrownRef && poisonedShot && !w?.spent) addRecover(state, hero.uid, thrownRef, 1)
     let total = 0
     const parts: string[] = []
     const rollsCount = w?.doubleDamage ? 2 : 1
@@ -312,17 +316,19 @@ export function heroAttack(state: CombatState, hero: Hero, heroes: Hero[], weapo
         parts.push(`к6 = ${a.roll} → ${a.damage}`)
       }
     }
-    if (!ranged) {
+    // вещь книги с точным уроном («снимается 15 жизней», «теряет 7 жизней»): сила, усиления и яд не прибавляются
+    const exact = !!w?.fixed
+    if (!ranged && !exact) {
       const s = heroStrength(hero, idx)
       if (s) { total += s; parts.push(`сила +${s}`) }
     }
     const cls = idx.cls(hero.classId)
-    if (hero.level >= 12 && cls.id === 'barbarian') { total *= 2; parts.push('варвар 12 ур. ×2') }
-    for (const b of hero.buffs.filter((x) => x.stat === 'attacks')) {
+    if (hero.level >= 12 && cls.id === 'barbarian' && !exact) { total *= 2; parts.push('варвар 12 ур. ×2') }
+    for (const b of exact ? [] : hero.buffs.filter((x) => x.stat === 'attacks')) {
       if (b.multiplier) { total = Math.floor(total * b.amount); parts.push(`${b.source} ×${b.amount}`) }
       else { total += b.amount; parts.push(`${b.source} ${b.amount >= 0 ? '+' : ''}${b.amount}`) }
     }
-    if (poisonedShot) {
+    if (poisonedShot && !exact) {
       const p = rollFormula('1к18')
       total += p.total
       const rounds = k6()
@@ -343,6 +349,17 @@ export function heroAttack(state: CombatState, hero: Hero, heroes: Hero[], weapo
       const healed = changeLives(hero, d.dealt)
       if (healed > 0) out.log.push(entry(`${name} возвращает ${hero.name} ${livesWord(healed)}.`, 'spell'))
     }
+    // вещи Книги Жизни: удар клюкой стоит жизней и владельцу; попадание тратит вещь (меч тролля ломается, клюка
+    // действует три раза)
+    if (w?.selfDamage) {
+      const lost = -changeLives(hero, -w.selfDamage)
+      if (lost > 0) out.log.push(entry(`${name}: удар отнимает ${livesWord(lost)} и у ${hero.name}.${hero.status.dead ? ` ${hero.name} погибает.` : hero.status.unconscious ? ` ${hero.name} теряет сознание.` : ''}`, hero.status.unconscious ? 'death' : 'damage'))
+    }
+    if (w?.spent && !w.thrown && w.entry) {
+      removeFromInventory(hero, w.entry.uid, 1)
+      if (!hero.inventory.includes(w.entry)) { out.log.push(entry(`${name[0].toUpperCase()}${name.slice(1)} ${w.spentText ?? 'больше не действует'}.`)); break }
+    }
+    if (!isActive(hero)) break
     if (xp.xp) out.log.push(entry(`${hero.name} получает ${xpWord(xp.xp)}.`, 'xp'))
     if (d.killed) break
   }
