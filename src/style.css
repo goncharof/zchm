@@ -318,6 +318,10 @@ td.inv-actions button + button { margin-left: .3rem; }
 /* число при заклинании (стрелы, мана) — с подписью, а не голым полем */
 .spell-row .spell-param { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); }
 .spell-row .spell-param input { width: 4.2rem; }
+/* исход заклинания вне боя — под строкой, где его произнесли */
+.spell-outcome { flex-basis: 100%; padding: .5rem .65rem; background: var(--bg-2); border-left: 3px solid var(--stone); border-radius: var(--radius-sm); }
+.spell-outcome p { margin: 0; white-space: pre-line; }
+.spell-outcome p + p { margin-top: .3rem; }
 
 /* ---------- бой: противники ---------- */
 .foe-hp { display: none; }
@@ -622,6 +626,11 @@ button.bought, table.shop tr.unfit button.bought { color: var(--ok); border-colo
 .plan-zoom { position: absolute; top: 6px; right: 6px; width: 32px; min-height: 32px; background: rgba(15, 21, 18, .82); border-color: var(--line-2); box-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
 @media (pointer: coarse) { .plan-zoom { width: 40px; min-height: 40px; } }
 .exits button { text-align: left; }
+/* выход закрыт стражем: кнопка остаётся (нажатие объяснит почему), но тусклая */
+.exits button.barred { opacity: .55; }
+.guard-note { display: flex; gap: .4rem; align-items: flex-start; margin: 0 0 .55rem; color: var(--note); }
+.guard-note svg { flex: none; margin-top: .15rem; }
+.fight-fate { margin: .35rem 0 .2rem; color: var(--note); }
 /* намёк ведущего на потайную дверь — строка книги под выходами */
 .secret-hint { margin: .7rem 0 .45rem; font-size: 1rem; font-style: italic; color: var(--muted); }
 .exits button.hot { border-color: var(--blood-2); box-shadow: 0 0 0 1px rgba(224, 51, 79, .35), var(--bevel); }

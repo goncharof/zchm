@@ -7,7 +7,7 @@ import type { BookEffect, Caster, Spell, WorldMap } from '@/types'
 import { gameData, idx } from '@/data'
 import type { CombatState, EquipSlot, GameState, Hero, InventoryKind, LogEntry, ShopKind } from '@/engine/model'
 import { SAVE_VERSION, uid } from '@/engine/model'
-import { artifactSlot, changeLives, consumePrayer, createHero, gainXp, hasWard, heroLuck, isActive, isConscious, rest, type LevelUp } from '@/engine/character'
+import { artifactSlot, changeLives, consumePrayer, createHero, gainXp, hasWard, heroLuck, isActive, isConscious, partyLost, rest, type LevelUp } from '@/engine/character'
 import * as inv from '@/engine/inventory'
 import { lastReceipt, shopStamp } from '@/engine/shop'
 import { k18, roll, rollFormula } from '@/engine/dice'
@@ -169,6 +169,8 @@ export class GameSession {
     if (!cls) throw new GameError('Нет такого класса')
     // в правилах числа героев нет; шесть — предел интерфейса, проверяется здесь, чтобы его не обходили по сети
     if (this.heroes.length >= 6) throw new GameError('Не больше шести героев в партии')
+    // павшего заменяет новичок, пока есть к кому прийти; погибшая целиком партия — конец игры
+    this.needParty()
     // ХАУСРУЛ владельца: в одной команде классы не повторяются (погибшего можно заменить героем того же класса)
     if (!this.state.allowDuplicateClasses && this.heroes.some((h) => !h.status.dead && h.classId === classId)) {
       throw new GameError(`В команде уже есть ${cls.name.toLowerCase()}: в одной команде классы не повторяются`)
@@ -403,8 +405,13 @@ export class GameSession {
   private noFight(): void {
     if (this.combat && !this.combat.finished) throw new GameError('Сначала закончите бой')
   }
+  /** Погибшая партия никуда не идёт, не отдыхает и не пополняется: игра окончена. В «Режиме ведущего» решает ведущий */
+  private needParty(): void {
+    if (partyLost(this.heroes) && !this.state.gmMode) throw new GameError('Партия погибла: в живых не осталось никого — начните новую партию или загрузите сохранение')
+  }
   restAll(days: number): void {
     this.noFight()
+    this.needParty()
     const d = Math.floor(Number(days))
     days = Number.isFinite(d) ? Math.max(1, Math.min(30, d)) : 1
     for (const h of this.heroes) {
@@ -441,6 +448,7 @@ export class GameSession {
   travelTo(nodeId: string): void {
     if (!this.world || !this.state.worldNodeId) throw new GameError('Карта мира не загружена')
     this.noFight()
+    this.needParty()
     const from = this.state.worldNodeId
     const target = this.world.nodes.find((n) => n.id === nodeId)
     if (target?.kind === 'fork') throw new GameError('На развилке клетки нет — выберите крест или город')
@@ -488,6 +496,7 @@ export class GameSession {
   enterLocation(locationId: string): void {
     if (!idx.locationById.has(locationId)) throw new GameError('Нет такой локации')
     this.noFight()
+    this.needParty()
     if (this.state.ruined?.includes(locationId)) throw new GameError(`${idx.locationById.get(locationId)!.name}: этого места больше нет — войти некуда`)
     // войти можно туда, где стоит партия на карте (ведущий в одиночной игре — куда угодно)
     if (this.world && this.state.worldNodeId && !this.state.gmMode) {
@@ -517,6 +526,7 @@ export class GameSession {
     n = Number(n)
     if (!this.roomExists(locId, n)) throw new GameError('Нет такого помещения')
     if (this.state.room !== n) this.noFight()
+    this.needParty()
     const why = this.roomBlocked(n)
     if (why) throw new GameError(why)
     this.sneakPast(n)

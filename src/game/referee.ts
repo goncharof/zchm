@@ -1,9 +1,12 @@
 /** Напоминания-рефери: что по правилам назрело у героев и спутников. Общие для сценарного ведущего (сетевая комната)
  *  и экрана локации одиночной игры */
 import type { GameState } from '@/engine/model'
+import { partyLost } from '@/engine/character'
 
 export function reminders(s: GameState): string[] {
   const out: string[] = []
+  // в живых никого: заменять павших некем и незачем — игра окончена
+  if (partyLost(s.heroes)) return ['Партия погибла: в живых не осталось никого. Начните новую партию или загрузите сохранение.']
   for (const h of s.heroes) {
     if (h.status.dead) { out.push(`${h.name} погиб: заменить героя можно на экране «Партия».`); continue }
     if (h.status.unconscious) out.push(`${h.name} без сознания: нужны лечение, бутылка или отдых.`)

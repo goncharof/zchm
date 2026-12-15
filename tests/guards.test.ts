@@ -11,6 +11,7 @@ import { checkEnd, type EncounterSpec } from '@/engine/combat'
 import type { Buff } from '@/engine/model'
 import { allNodes, guards, paragraphTree, parentOf } from '@/game/tree'
 import { GameSession, blankGame } from '@/game/session'
+import { reminders } from '@/game/referee'
 import { Room } from '../server/rooms'
 import { ScriptedGm } from '../server/gm/script'
 import type { GmContext } from '../server/gm/types'
@@ -202,5 +203,34 @@ describe('поражение в бою', () => {
       room.session().endCombat()
       expect(room.state.heroes.every((h) => !!h.status.dead), gm).toBe(dies)
     }
+  })
+
+  it('погибшая партия никуда не идёт, не отдыхает и не пополняется — игра окончена', () => {
+    const s = start()
+    s.enterLocation('zolotoy-gorod')
+    s.moveTo(40)
+    const c = lose(s)
+    down(s)
+    checkEnd(c, s.heroes)
+    s.endCombat()
+    expect(s.heroes.every((h) => h.status.dead)).toBe(true)
+    for (const act of [() => s.moveTo(41), () => s.restAll(1), () => s.addHero('Новичок', 'warrior'), () => { s.leaveLocation(); s.travelTo('severnyy-fort') }, () => s.enterLocation('zolotoy-gorod')]) expect(act).toThrow(/Партия погибла/)
+    // напоминание одно — не «заменить героя» на каждого павшего
+    expect(reminders(s.state)).toEqual(['Партия погибла: в живых не осталось никого. Начните новую партию или загрузите сохранение.'])
+    // ведущий в «Режиме ведущего» решает сам
+    s.toggleGm()
+    s.enterLocation('zolotoy-gorod')
+    expect(s.state.locationId).toBe('zolotoy-gorod')
+  })
+
+  it('пока жив хоть один герой, павшего можно заменить и идти дальше', () => {
+    const s = start()
+    for (const h of s.heroes.slice(1)) h.status.dead = true
+    expect(reminders(s.state).filter((r) => /заменить героя/.test(r))).toHaveLength(3)
+    s.removeHero(s.heroes[1].uid)
+    s.addHero('Новичок', 'mage')
+    s.enterLocation('zolotoy-gorod')
+    s.moveTo(40)
+    expect(s.state.room).toBe(40)
   })
 })

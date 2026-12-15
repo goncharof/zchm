@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { idx } from '@/data'
 import type { Hero } from '@/engine/model'
 import { canCast, needsEntryTarget, needsHeroTarget, needsMonsterForm, needsMonsterTarget, needsParam, resolveCost, scrollProblem, shapeshiftForms, usableOutOfCombat } from '@/engine/spells'
@@ -29,20 +29,27 @@ const entries = computed(() => {
 const paramLabel = computed(() => (/стрел/.test(spell.value?.costFormula ?? '') ? 'стрел' : 'маны'))
 const problem = computed(() => (spell.value ? (scrollUid.value ? scrollProblem(props.hero, spell.value, idx) : canCast(props.hero, spell.value, idx, form.param)) : null))
 
-function cast() {
+/** чем кончилось заклинание вне боя: журнала на листе героя нет, а исход («читает силу…», «+5 жизней») надо видеть там,
+ *  где его произнесли. В бою исход показывает журнал боя */
+const outcome = ref<string[]>([])
+async function cast() {
   if (!spell.value) return
+  outcome.value = []
   if (problem.value) { store.say(problem.value); return }
   if (needsMonsterTarget(spell.value) && !props.targetUid) { store.say('Выберите цель среди монстров'); return }
   if (needsMonsterForm(spell.value) && !form.monsterId) { store.say('Выберите, в кого воплотиться'); return }
-  store.cast(props.hero.uid, spell.value.id, {
+  const used = scrollUid.value
+  const res = await store.cast(props.hero.uid, spell.value.id, {
     targetUid: needsMonsterTarget(spell.value) ? props.targetUid : undefined,
     targetHeroUid: needsHeroTarget(spell.value) ? form.targetHeroUid : undefined,
     targetEntryUid: needsEntryTarget(spell.value) ? form.targetEntryUid : undefined,
     param: form.param,
     monsterId: needsMonsterForm(spell.value) ? form.monsterId : undefined,
-    ...(scrollUid.value ? { scrollUid: scrollUid.value } : {}),
+    ...(used ? { scrollUid: used } : {}),
   })
-  if (scrollUid.value) form.spellId = ''
+  // описание заклинания уже стоит под списком — в исходе его не повторяем
+  if (!props.inCombat && res?.log?.length) outcome.value = res.log.map((e) => e.text).filter((t, _i, all) => all.length === 1 || !t.startsWith('Эффект по описанию:'))
+  if (used) form.spellId = ''
 }
 </script>
 
@@ -67,5 +74,6 @@ function cast() {
     <label v-if="spell && needsParam(spell)" class="small spell-param">{{ paramLabel }}<input type="number" min="1" :max="Math.max(1, hero.mana)" v-model.number="form.param" class="small" /></label>
     <button class="small primary" :disabled="!spell" @click="cast">Применить</button>
     <span v-if="spell" class="small muted" style="flex-basis:100%">{{ spell.target ? `Место действия: ${spell.target}. ` : '' }}{{ spell.description }}</span>
+    <div v-if="outcome.length" class="spell-outcome small" role="status"><p v-for="(line, i) in outcome" :key="i">{{ line }}</p></div>
   </div>
 </template>

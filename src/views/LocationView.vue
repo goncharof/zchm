@@ -3,7 +3,7 @@ import { paragraphText } from '@/game/book'
 import { allNodes, openNodes, paragraphTree, unresolved } from '@/game/tree'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { LogOut, Map as MapIcon, Maximize2, Minimize2, Search, Store, Swords } from 'lucide-vue-next'
+import { LogOut, Map as MapIcon, Maximize2, Minimize2, Search, Store, Swords, ShieldAlert } from 'lucide-vue-next'
 import { idx } from '@/data'
 import type { EncounterSpec } from '@/engine/combat'
 import { SERVICES } from '@/engine/world'
@@ -14,6 +14,7 @@ import ParagraphActions from '@/components/ParagraphActions.vue'
 import BookStages from '@/components/BookStages.vue'
 import { reminders } from '@/game/referee'
 import { REL_GO, SECRET_HINT, describeExits, isYard, lookAround, roomOf, secretsIn } from '@/engine/plans'
+import { GameSession } from '@/game/session'
 import GmChat from '@/components/GmChat.vue'
 import HintTip from '@/components/HintTip.vue'
 import { play } from '@/ui/sound'
@@ -67,6 +68,11 @@ const walk = computed(() => !!plan.value && !tools.value && props.id !== 'doroga
 /** помещение, где стоит партия (null — у входа в локацию) */
 const room = computed(() => (store.game?.locationId === props.id ? store.game.room ?? null : null))
 const exits = computed(() => (walk.value && plan.value ? lookAround(plan.value, room.value, store.game?.heading, visited.value, store.game?.secrets) : []))
+/** кто стоит на пути из этого помещения (docs/RULES.md, п. 26): пока бой с ними не выигран, вглубь не пройти */
+const barred = computed(() => {
+  if (!walk.value || !store.game || room.value == null) return ''
+  return new GameSession(store.game, null).guardsHere().map((g) => `${idx.monster(g.id).name}${g.count > 1 ? ` ×${g.count}` : ''}`).join(', ')
+})
 /** в помещении есть потайная дверь, которую партия ещё не нашла и не искала: намёк ведущего (Инструкция, стр. 15) и
  *  кнопка «Осмотреть стену». ИИ-ведущий и живой ведущий намекают сами */
 const secretNear = computed(() => walk.value && !!plan.value && secretsIn(plan.value, room.value, store.game?.secrets).length > 0 && !store.game?.searched?.includes(`${props.id}:${room.value}`) && (!hideText.value || store.room?.gm === 'script'))
@@ -381,8 +387,9 @@ function scroll() { if (heroUid.value) store.giveScroll(heroUid.value) }
       <div v-if="!roadPlayer" class="loc-nums">
         <div v-if="walk && !away" class="card tight">
           <p style="margin:0 0 .5rem"><b>{{ hereTitle }}</b> {{ around }} <HintTip label="Как ходить по локации">Идти можно в соседнее помещение или вернуться в пройденное. План открывается по мере пути; кольца на нём — выходы отсюда, их тоже можно нажимать.</HintTip></p>
+          <p v-if="barred" class="small guard-note"><ShieldAlert :size="15" aria-hidden="true" /> Дальше не пройти, пока бой не выигран: на пути {{ barred }}. Вернуться туда, где уже были, и уйти из локации — можно.</p>
           <div class="row exits">
-            <button v-for="e in exits" :key="e.to" class="small" :class="{ ghost: e.known, hot: hotExit === e.to }" @click="go(e.to)" @mouseenter="hot(e.to)" @mouseleave="hot(null)" @focus="hot(e.to)" @blur="hot(null)">{{ REL_GO[e.rel] }}: {{ e.what }}<span v-if="e.known && !isYard(e.to)"> · § {{ e.to }}</span></button>
+            <button v-for="e in exits" :key="e.to" class="small" :class="{ ghost: e.known, hot: hotExit === e.to, barred: !!barred && !e.known }" @click="go(e.to)" @mouseenter="hot(e.to)" @mouseleave="hot(null)" @focus="hot(e.to)" @blur="hot(null)">{{ REL_GO[e.rel] }}: {{ e.what }}<span v-if="e.known && !isYard(e.to)"> · § {{ e.to }}</span></button>
           </div>
           <template v-if="secretNear">
             <p v-if="!hideText" class="book-text secret-hint">{{ SECRET_HINT }}</p>

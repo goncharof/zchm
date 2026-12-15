@@ -163,6 +163,18 @@ const recentShown = computed(() => recent.value.slice(-LAST_SHOWN))
 const diceOf = (text: string) => [...text.matchAll(/(?<!\d)к(\d+) = (\d+)/g)].slice(0, 2).map((m) => ({ sides: Number(m[1]), value: Number(m[2]) }))
 const logBox = ref<HTMLElement | null>(null)
 function toLog() { void nextTick(() => logBox.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })) }
+/** чем кончится проигранный бой (docs/RULES.md, п. 27): полегли все — партия гибнет, сбежавший выносит лежащих. С
+ *  ведущим за столом («Режим ведущего», живой или ИИ-ведущий) судьбу павших решает он — строки нет */
+const fate = computed(() => {
+  const cb = c.value
+  if (!cb || cb.finished !== 'defeat' || store.game?.gmMode || (store.online && (store.room?.gm === 'human' || store.room?.gm === 'ai'))) return ''
+  const fallen = store.heroes.filter((h) => !h.status.dead && h.status.unconscious && !cb.escaped.includes(h.uid))
+  if (!fallen.length) return ''
+  const carriers = store.heroes.filter((h) => !h.status.dead && cb.escaped.includes(h.uid))
+  return carriers.length
+    ? `${carriers.map((h) => h.name).join(', ')}: ${carriers.length > 1 ? 'вынесут' : 'вынесет'} с поля боя тех, кто без сознания.`
+    : 'С поля боя никто не ушёл: помочь лежащим без сознания некому — они погибнут. Исход «проиграли» в книге, если он есть, решит иначе.'
+})
 function finish() {
   const back = c.value?.returnTo
   store.endCombat()
@@ -224,6 +236,7 @@ function monsterState(m: NonNullable<typeof c.value>['monsters'][number]) {
     <div v-if="summary" class="card tight fight-sum">
       <h3>Итог боя</h3>
       <p class="small muted">{{ roundsWord(c.round) }} · повержено {{ summary.killed }} из {{ summary.foes }}<template v-if="summary.gone"> · выбыло {{ summary.gone }}</template> · опыт партии: {{ summary.xp }}</p>
+      <p v-if="fate" class="small fight-fate">{{ fate }}</p>
       <div class="fs-rows">
       <div v-for="r in summary.rows" :key="r.h.uid" class="hero-row" :class="{ 'hero-down': r.h.status.dead }">
         <img :src="classArt(r.h.classId)" alt="" class="portrait small-portrait" />

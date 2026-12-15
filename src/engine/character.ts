@@ -311,6 +311,9 @@ export function isActive(hero: Hero): boolean {
   return !hero.status.dead && !hero.status.unconscious && !hero.status.petrified && !(hero.status.paralysis && hero.status.paralysis > 0) && !(hero.status.freeze && hero.status.freeze > 0) && !hero.status.charmed
 }
 
+/** Партия погибла: герои есть, и в живых не осталось никого — игра окончена (новая партия или сохранение) */
+export const partyLost = (heroes: readonly Hero[]): boolean => heroes.length > 0 && heroes.every((h) => !!h.status.dead)
+
 export function isConscious(hero: Hero): boolean {
   return !hero.status.dead && !hero.status.unconscious
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   BookOpen, Castle, Dice5, DoorOpen, Home, Info, Save, Map as MapIcon, Menu, MessageCircle, MessagesSquare, ScrollText, Skull, Sparkles, Store, Swords, Users, Volume2, VolumeX, X,
 } from 'lucide-vue-next'
@@ -17,9 +17,13 @@ import { playLog, setSound, soundOn } from '@/ui/sound'
 import { classArt, pct, savedTime } from '@/ui/format'
 import { updateAvailable } from '@/ui/version'
 import { roomOpen, savesOpen } from '@/ui/dialogs'
+import { partyLost } from '@/engine/character'
 
 const store = useGameStore()
 const route = useRoute()
+const router = useRouter()
+// партия погибла целиком (и итог боя уже прочитан): дальше играть некем — на главную, к свитку «Партия погибла»
+watch(() => partyLost(store.heroes) && !store.combat, (lost, was) => { if (lost && !was && route.path !== '/') void router.replace('/') })
 const heroes = computed(() => store.heroes)
 const inCombat = computed(() => !!store.combat)
 const dice = ref(false)
