@@ -17,10 +17,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # версия pnpm берётся из packageManager в package.json (указать её и здесь — действие остановится с ошибкой)
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
@@ -28,7 +28,7 @@ jobs:
       - run: pnpm build
         env:
           VITE_ONLINE_URL: https://zchm.onrender.com
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: ${{ !github.event.repository.private }}
         with: { path: dist }
   # сервер сетевой игры на Render следит за репозиторием сам и выкладывает коммит, когда все проверки этого workflow
@@ -42,4 +42,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
