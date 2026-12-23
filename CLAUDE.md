@@ -57,7 +57,7 @@ node tools/qa/offline.mjs [url]           # при pnpm build && pnpm preview --
 node tools/qa/readme-shots.mjs [url] [outDir]  # при pnpm dev --port 5177: скриншоты для README → docs/img/*.jpg
 node tools/qa/readme-gif.mjs [url] [outFile]   # при pnpm dev --port 5177: анимация одного хода для README → docs/img/turn.gif (кадры склеивает Pillow)
 pnpm qa:book        # обход Книги Жизни ботом: все пути кнопок + сценарный ведущий → tools/qa/out/book-walk.md (после правки разметки)
-pnpm qa:campaign [игр] [explorer|cautious|rusher …]   # прогон кампании целиком ботом: карта, планы, бои, лавка, финал → tools/qa/out/campaign.md (после правки правил, боя, книги)
+pnpm qa:campaign [игр] [explorer|cautious|rusher …] [настройка=on|off …]   # прогон кампании целиком ботом: карта, планы, бои, лавка, финал → tools/qa/out/campaign.md (после правки правил, боя, книги); настройка игры — для сравнения трудности: topRollHits=off
 ```
 
 ## Структура
@@ -89,6 +89,9 @@ docs/            документация проекта
 - Правила реализуются по Инструкции; где текст неполон — выбирается вариант, помечается «ХАУСРУЛ»
   в `docs/RULES.md` и `docs/DECISIONS.md`, а в коде — комментарием `// ХАУСРУЛ:`.
 - Движок (`src/engine`) и сессия (`src/game`) не зависят от Vue и от `localStorage`; всё состояние сериализуемо.
+- Правило, которое стол может включить или выключить, — настройка игры (`docs/DECISIONS.md`, «Настройки игры…»): поле в
+  `GameRules`, строка в `RULE_OPTIONS` (`src/engine/rules.ts`), проверка `ruleOn(…)` там, где правило действует, строка в
+  `tests/game-rules.test.ts`. Окно «Настройки игры» (`GameSettings.vue`) покажет её само; меняет хозяин (`setRule`).
 - Новая команда партии: метод в `GameSession` + строка в `COMMANDS` (роль) + обёртка в сторе; UI не меняет
   состояние напрямую — только через команды (иначе в сетевой игре изменение увидит один игрок).
 - Сценарный ведущий (`server/gm/script.ts`; кнопки — `offers.ts`, разбор реплик — `match.ts` и `talk.ts`, ответы на

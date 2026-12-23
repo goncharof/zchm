@@ -32,6 +32,9 @@ source/pdf ──(tools/*.py)──► src/data/*.json + public/img/**
 ## Движок (`src/engine`)
 - `dice.ts` — к6/к18, формулы «3к6+8», подменяемый генератор (`setRng`, `seededRng`).
 - `model.ts` — сериализуемое состояние: `GameState`, `Hero`, `InventoryEntry`, `CombatState`, `MonsterInstance`, `LogEntry`.
+  Настройки игры — `GameState.rules` (`GameRules`): правила, которые стол включает и выключает сам; список и умолчания —
+  `RULE_OPTIONS` и `ruleOn` в `rules.ts`, команда — `GameSession.setRule` (хозяин), окно — `GameSettings.vue`. Бой
+  читает их из своей копии (`CombatState.rules`), её кладёт сессия.
 - `character.ts` — создание героя, производные характеристики (защита/сила/ловкость/меткость/удача с учётом снаряжения, артефактов и баффов), опыт и уровни (`gainXp`), жизни с порогами 0/−10, отдых.
 - `inventory.ts` — покупка/продажа, экипировка с ограничениями класса и рук (л/п/д), бутылки, свитки, яд, противоядия.
 - `shop.ts` — лавка глазами покупателя: годится ли товар герою (`shopFit`, `classGearRule`), что у него уже есть

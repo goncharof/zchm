@@ -37,6 +37,8 @@ gamebook, online co-op and three kinds of game master — see [In English](#in-e
   разведка тенью) игра отвечает словами по книге и Бестиарию.
 - Мимо тех, кто напал, вглубь не пройти, пока бой не выигран; полегла вся партия — игра окончена, сбежавший
   выносит товарищей без сознания. Монеты можно передать товарищу.
+- Настройки игры: правила, которые стол выбирает сам. Первое — «18 на кубике попадает всегда»: без него герой в
+  полном доспехе неуязвим для обычных ударов; выключается одним переключателем — и игра идёт строго по Инструкции.
 - Бестиарий на 97 статей с рисунками Олега Гвалии, 18 артефактов, Книга Сумерек как предыстория, справка по правилам.
 - Финальная схватка с Чёрным магом.
 - Режим ведущего: текст параграфов скрыт, чтобы его читал живой ведущий.
@@ -100,7 +102,8 @@ a 2020 fan digitisation that the game's author allowed to be distributed freely.
   Online rooms for a group: https://zchm.onrender.com (free hosting, so the first load after idle takes about a minute).
   The interface and all game texts are in Russian.
 - **A rules engine instead of a human referee:** five classes and levels 0–12, turn-based combat with range,
-  initiative, morale and special attacks, 91 spells (most resolved automatically), shops, loot, experience.
+  initiative, morale and special attacks, 91 spells (most resolved automatically), shops, loot, experience; house
+  rules the table can switch on and off in the game settings.
 - **The adventure book as a gamebook:** 15 chapters and 647 paragraphs, each marked up as a tree of stages (what is
   seen on entering, what a choice, a fight or a luck roll opens). Parties walk the 14 location plans room by room and
   the plan is revealed as they go; secret doors stay hidden until found.
@@ -110,7 +113,7 @@ a 2020 fan digitisation that the game's author allowed to be distributed freely.
 - **Stack:** Vue 3, TypeScript, Pinia, Vite; Node.js with socket.io for rooms; Postgres or files for storage.
   The game logic is one module shared by the browser and the server. Game data is generated from the scanned
   box by Python scripts in `tools/`.
-- **Checks:** 376 Vitest tests (engine, book markup, real sockets, a fuzz test of combat against the whole
+- **Checks:** 452 Vitest tests (engine, book markup, real sockets, a fuzz test of combat against the whole
   bestiary), a bot that walks every path of every paragraph, and Playwright walkthroughs on desktop and phone sizes.
 
 ```bash
