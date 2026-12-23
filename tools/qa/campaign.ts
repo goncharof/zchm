@@ -12,14 +12,16 @@
  *
  * Сбои (issues): исключение из кода, сломанная реплика ведущего, тупик (нет хода), нарушенный инвариант состояния.
  *
- * Запуск: pnpm qa:campaign [игр на манеру] [манера …]  → отчёт в tools/qa/out/campaign.md
+ * Запуск: pnpm qa:campaign [игр на манеру] [манера …] [настройка=on|off …]  → отчёт в tools/qa/out/campaign.md
+ * Настройка игры (RULE_OPTIONS) — чтобы сравнить трудность: pnpm qa:campaign 100 topRollHits=off
  * Тест tests/campaign.test.ts требует, чтобы сбоев не было.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { idx } from '@/data'
 import worldJson from '@/data/world.json'
 import type { Spell, WorldMap } from '@/types'
-import type { CombatState, GameState, Hero } from '@/engine/model'
+import type { CombatState, GameRules, GameState, Hero } from '@/engine/model'
+import { RULE_OPTIONS, type RuleId } from '@/engine/rules'
 import { seededRng, setRng } from '@/engine/dice'
 import { heroWeapons, isActive, isConscious } from '@/engine/character'
 import { aliveMonsters } from '@/engine/combat'
@@ -169,7 +171,7 @@ export class Bot {
   /** последние действия бота — для описания сбоя */
   trail: string[] = []
 
-  constructor(seed: number, readonly policy: Policy) {
+  constructor(seed: number, readonly policy: Policy, rules: GameRules = {}) {
     setRng(seededRng(seed))
     this.random = seededRng((seed ^ 0x9e3779b9) >>> 0)
     this.t = TRAITS[policy]
@@ -177,6 +179,7 @@ export class Bot {
     this.world = worldJson as unknown as WorldMap
     this.room = new Room('BOT', 'script', blankGame(), this.world)
     this.room.session().quickStart()
+    for (const [id, on] of Object.entries(rules)) this.room.session().setRule(id as RuleId, !!on)
     this.player = this.room.addPlayer('Бот', true)
     this.player.heroUids = this.st.heroes.map((h) => h.uid)
     this.gm = new ScriptedGm(QUIET)
@@ -835,8 +838,8 @@ export class Bot {
 }
 
 /** Одна партия от начала до конца */
-export function playCampaign(seed: number, policy: Policy, maxSteps = 40000, maxDays = 600): CampaignResult {
-  return new Bot(seed, policy).play(maxSteps, maxDays)
+export function playCampaign(seed: number, policy: Policy, maxSteps = 40000, maxDays = 600, rules: GameRules = {}): CampaignResult {
+  return new Bot(seed, policy, rules).play(maxSteps, maxDays)
 }
 
 // ---------- отчёт ----------
@@ -850,8 +853,11 @@ const placeName = (where: string) => {
   return `${idx.locationById.get(loc)?.name ?? loc}${n && n !== 'вход' ? ` § ${n}` : ''}`
 }
 
-export function campaignReport(results: CampaignResult[]): string {
+export function campaignReport(results: CampaignResult[], rules: GameRules = {}): string {
   const lines = ['# Прогон кампании ботом', '', `Партий: ${results.length}. Сбоев: ${new Set(results.flatMap((r) => r.issues.map((x) => x.split(' [')[0]))).size}.`, '']
+  // настройки игры, с которыми шёл прогон (без строки — все по умолчанию)
+  const set = RULE_OPTIONS.filter((o) => rules[o.id] !== undefined).map((o) => `«${o.title}» — ${rules[o.id] ? 'включено' : 'выключено'}`)
+  if (set.length) lines.push(`Настройки игры: ${set.join('; ')}.`, '')
   lines.push('| Манера | Партий | Победа | Все погибли | Отступились | Тупик | Предел | День победы (медиана) | Уровень в конце | Боёв | Поражений | Смертей | Новых героев |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|')
   for (const p of POLICIES) {
     const rs = results.filter((r) => r.policy === p)
@@ -910,11 +916,18 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   const t = Date.now()
   const games = Number(process.argv[2]) || 30
   const which = process.argv.slice(3).filter((p): p is Policy => (POLICIES as string[]).includes(p))
+  // настройка=on|off — прогон с изменённой настройкой игры
+  const rules: GameRules = {}
+  for (const a of process.argv.slice(3)) {
+    const m = /^(\w+)=(on|off)$/.exec(a)
+    const opt = m && RULE_OPTIONS.find((o) => o.id === m[1])
+    if (m && opt) rules[opt.id] = m[2] === 'on'
+  }
   const results: CampaignResult[] = []
-  for (const p of which.length ? which : POLICIES) for (let seed = 1; seed <= games; seed++) results.push(playCampaign(seed, p))
+  for (const p of which.length ? which : POLICIES) for (let seed = 1; seed <= games; seed++) results.push(playCampaign(seed, p, undefined, undefined, rules))
   const dir = new URL('./out/', import.meta.url)
   mkdirSync(dir, { recursive: true })
-  writeFileSync(new URL('campaign.md', dir), campaignReport(results))
+  writeFileSync(new URL('campaign.md', dir), campaignReport(results, rules))
   const n = (o: CampaignResult['outcome']) => results.filter((r) => r.outcome === o).length
   console.log(`Кампаний: ${results.length} за ${((Date.now() - t) / 1000).toFixed(1)} с. Побед: ${n('victory')}, партия погибла: ${n('wiped')}, отступились: ${n('gaveup')}, тупиков: ${n('stuck')}, предел: ${n('timeout')}. Сбоев: ${results.reduce((s, r) => s + r.issues.length, 0)}.`)
   console.log('Отчёт: tools/qa/out/campaign.md')

@@ -156,6 +156,10 @@ async function run(label, viewport, touch = false) {
   await page.goto(BASE + '#/spells'); await shot('12-spells')
   await page.goto(BASE + '#/lore'); await page.waitForTimeout(300); await shot('13-lore')
   await page.goto(BASE + '#/rules'); await page.waitForTimeout(200); await shot('13b-rules')
+  // окно «Настройки игры»: кнопка на экране «Правила» есть на любой ширине
+  await page.locator('main').getByRole('button', { name: 'Настройки игры' }).click()
+  await shot('13c-settings')
+  await page.getByRole('dialog', { name: 'Настройки игры' }).getByRole('button', { name: 'Закрыть' }).click()
   await page.goto(BASE + '#/location/zamok-chernogo-maga?p=13'); await shot('14-final')
   await page.goto(BASE); await shot('15-home-after')
   await ctx.close()
