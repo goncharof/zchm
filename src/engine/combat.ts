@@ -1,15 +1,18 @@
 /** Бой (стр. 17–19 Инструкции): раунды, инициатива, атаки, храбрость, доп. атаки, бегство, союзники, магия монстров. */
 import type { Monster, Spell } from '@/types'
 import type { DataIndex } from './data'
-import type { AllyInstance, Buff, CombatState, EquipSlot, Hero, LogEntry, MonsterInstance } from './model'
+import type { AllyInstance, Buff, CombatState, EquipSlot, GameRules, Hero, LogEntry, MonsterInstance } from './model'
 import { uid } from './model'
 import { changeLives, consumePrayer, gainXp, hasWard, heroAccuracy, heroDefense, heroDexterity, heroLuck, heroStrength, heroWeapons, isActive, isConscious, levelRow, UNARMED, type HandWeapon, type LevelUp } from './character'
 import { k18, k6, roll, rollAttackTable, rollFormula } from './dice'
-import { EXTRA_ATTACKS, fleeTarget } from './rules'
+import { EXTRA_ATTACKS, fleeTarget, ruleOn, TOP_ROLL } from './rules'
 import { rollSpellDamage } from './spells'
 import { addToInventory, entryName, removeFromInventory } from './inventory'
 import { collectLoot } from './loot'
 import { livesWord, xpWord, roundsWord } from './words'
+
+/** как журнал называет попадание, которое дал только кубик (настройка игры «18 на кубике попадает всегда») */
+const TOP_HITS = '18 попадает всегда'
 
 export interface EncounterSpec {
   monsterId: string
@@ -289,11 +292,13 @@ export function heroAttack(state: CombatState, hero: Hero, heroes: Hero[], weapo
     }
     const r = heroRoll(hero)
     // ХАУСРУЛ: по спящему, парализованному или окаменевшему противнику попадают автоматически
-    const hit = w?.alwaysHits || helpless || r + bonus >= need
+    // ХАУСРУЛ (настройка игры): 18 на кубике попадает при любой защите
+    const top = r === TOP_ROLL && r + bonus < need && ruleOn(state.rules, 'topRollHits')
+    const hit = w?.alwaysHits || helpless || r + bonus >= need || top
     // оружие, которое попадает всегда (коробочка, артефакт), броска не показывает: «к18 = 3 против защиты 15 — попадание» читалось бы ошибкой
     out.log.push(w?.alwaysHits
       ? entry(`${hero.name} атакует ${target.name} (${name}): попадает без броска.`, 'hit')
-      : entry(`${hero.name} атакует ${target.name} (${name}): к18 = ${r}${bonus ? ` + ${bonus}` : ''} против защиты ${need} — ${hit ? (helpless ? 'беззащитная цель, попадание' : 'попадание') : 'промах'}.`, hit ? 'hit' : 'miss'))
+      : entry(`${hero.name} атакует ${target.name} (${name}): к18 = ${r}${bonus ? ` + ${bonus}` : ''} против защиты ${need} — ${hit ? (helpless ? 'беззащитная цель, попадание' : top ? `попадание: ${TOP_HITS}` : 'попадание') : 'промах'}.`, hit ? 'hit' : 'miss'))
     if (!hit) continue
     out.hit = true
     // ХАУСРУЛ: попавшие стрелы можно подобрать после победы, промахнувшиеся теряются
@@ -498,7 +503,8 @@ export function alliesTurn(state: CombatState, idx?: DataIndex): LogEntry[] {
     const t = targets[roll(targets.length) - 1]
     const need = t.defense + t.defenseMod
     const r = k18()
-    if (r < need && !((t.disabled ?? 0) > 0 || t.petrified)) {
+    const top = r === TOP_ROLL && r < need && ruleOn(state.rules, 'topRollHits')
+    if (r < need && !top && !((t.disabled ?? 0) > 0 || t.petrified)) {
       log.push(entry(`${a.name} атакует ${t.name}: к18 = ${r} против защиты ${need} — промах.`, 'miss'))
       continue
     }
@@ -511,7 +517,7 @@ export function alliesTurn(state: CombatState, idx?: DataIndex): LogEntry[] {
     else dmg = rollFormula(formula).total
     dmg = Math.floor(dmg * a.attackMultiplier)
     const d = damageMonster(t, dmg)
-    log.push(entry(`${a.name} атакует ${t.name}: к18 = ${r} ≥ ${need} — ${t.name} теряет ${livesWord(d.dealt)}.${d.killed ? ` ${t.name} повержен!` : ''}`, d.killed ? 'death' : 'damage'))
+    log.push(entry(`${a.name} атакует ${t.name}: ${top ? `к18 = ${r} против защиты ${need} — ${TOP_HITS}` : `к18 = ${r} ≥ ${need}`} — ${t.name} теряет ${livesWord(d.dealt)}.${d.killed ? ` ${t.name} повержен!` : ''}`, d.killed ? 'death' : 'damage'))
   }
   return log
 }
@@ -633,8 +639,8 @@ export function monstersTurn(state: CombatState, heroes: Hero[], idx: DataIndex)
       const pool = k === 0 ? targets : monsterTargets(state, heroes, m)
       if (!pool.length) break
       const target = pool[roll(pool.length) - 1]
-      if ('ownerUid' in target) log.push(...monsterAttackAlly(m, target))
-      else log.push(...monsterAttack(m, target, idx))
+      if ('ownerUid' in target) log.push(...monsterAttackAlly(m, target, state.rules))
+      else log.push(...monsterAttack(m, target, idx, state.rules))
       checkEnd(state, heroes)
       if (state.finished) break
     }
@@ -920,9 +926,9 @@ function spendPool(heroes: Hero[], ward: Buff, amount: number): void {
   if ((ward.charge ?? 0) <= 0) for (const h of heroes) h.buffs = h.buffs.filter((b) => !buffs.includes(b))
 }
 
-export function monsterAttackAlly(m: MonsterInstance, a: AllyInstance): LogEntry[] {
-  const r = monsterHitRoll(m)
-  if (r < a.defense) return [entry(`${m.name} атакует ${a.name}: к18 = ${r} против защиты ${a.defense} — промах.`, 'miss')]
+export function monsterAttackAlly(m: MonsterInstance, a: AllyInstance, rules?: GameRules): LogEntry[] {
+  const { r, top } = monsterHitRoll(m, a.defense, rules)
+  if (r < a.defense && !top) return [entry(`${m.name} атакует ${a.name}: к18 = ${r} против защиты ${a.defense} — промах.`, 'miss')]
   if (a.decoy) {
     a.dead = true
     return [entry(`${m.name} атакует ${a.name}: удар проходит сквозь иллюзию, и она рассеивается.`, 'hit')]
@@ -935,7 +941,7 @@ export function monsterAttackAlly(m: MonsterInstance, a: AllyInstance): LogEntry
   const dmg = Math.max(0, Math.floor((at.damage + m.attackMod) * m.attackMultiplier))
   a.lives -= dmg
   if (a.lives <= 0) a.dead = true
-  return [entry(`${m.name} атакует ${a.name}: к18 = ${r} ≥ ${a.defense} — ${livesWord(dmg)}.${a.dead ? ` ${a.name} уничтожен.` : ` Осталось ${a.lives}.`}`, a.dead ? 'death' : 'damage')]
+  return [entry(`${m.name} атакует ${a.name}: ${top ? `к18 = ${r} против защиты ${a.defense} — ${TOP_HITS}` : `к18 = ${r} ≥ ${a.defense}`} — ${livesWord(dmg)}.${a.dead ? ` ${a.name} уничтожен.` : ` Осталось ${a.lives}.`}`, a.dead ? 'death' : 'damage')]
 }
 
 /** Бросок героя к18: под «Несчастьем» монстра — дважды, берётся меньшее */
@@ -947,26 +953,28 @@ export function heroRoll(h: Hero): number {
 function monsterRoll(m: MonsterInstance): number {
   return m.cursed ? Math.min(k18(), k18()) : k18()
 }
-/** Бросок попадания монстра: с бонусами «Ловкости», «Огненного меча» и разовой «Молитвой» */
-function monsterHitRoll(m: MonsterInstance): number {
-  let r = monsterRoll(m) + (m.hitMod ?? 0)
+/** Бросок попадания монстра: с бонусами «Ловкости», «Огненного меча» и разовой «Молитвой».
+ *  `top` — защита не пробита, но на кубике 18, а по настройке игры это попадание (ХАУСРУЛ, docs/RULES.md, п. 30) */
+function monsterHitRoll(m: MonsterInstance, defense: number, rules?: GameRules): { r: number; top: boolean } {
+  const die = monsterRoll(m)
+  let r = die + (m.hitMod ?? 0)
   if (m.prayer) { r += m.prayer; m.prayer = 0 }
-  return r
+  return { r, top: die === TOP_ROLL && r < defense && ruleOn(rules, 'topRollHits') }
 }
 
 /** Монстры, которые по Бестиарию бьют из лука или метательным оружием (ХАУСРУЛ: от них защищает «Воздушная стена»;
  *  Амазонка не в списке — она «не менее мастерски» владеет мечом) */
 const ARCHERS = new Set(['hazg', 'kentavr', 'gnom'])
 
-export function monsterAttack(m: MonsterInstance, target: Hero, idx: DataIndex): LogEntry[] {
+export function monsterAttack(m: MonsterInstance, target: Hero, idx: DataIndex, rules?: GameRules): LogEntry[] {
   const log: LogEntry[] = []
   if (ARCHERS.has(m.monsterId) && hasWard(target, 'air-wall')) {
     log.push(entry(`${m.name} стреляет в ${target.name}, но стрела отскакивает от воздушной стены.`, 'miss'))
     return log
   }
   const def = heroDefense(target, idx)
-  const r = monsterHitRoll(m)
-  if (r < def) {
+  const { r, top } = monsterHitRoll(m, def, rules)
+  if (r < def && !top) {
     log.push(entry(`${m.name} атакует ${target.name}: к18 = ${r} против защиты ${def} — промах.`, 'miss'))
     return log
   }
@@ -1032,7 +1040,7 @@ export function monsterAttack(m: MonsterInstance, target: Hero, idx: DataIndex):
   if (m.cursed) { const b = rollAttackTable(m.attacks); if (b.damage < a.damage) a = b }
   const dmg = Math.max(0, Math.floor((a.damage + m.attackMod) * m.attackMultiplier))
   const delta = changeLives(target, -dmg)
-  log.push(entry(`${m.name} атакует ${target.name}: к18 = ${r} ≥ ${def} — попадание, к6 = ${a.roll} → ${livesWord(-delta)}. У ${target.name} ${target.lives}/${target.maxLives}.`, 'damage'))
+  log.push(entry(`${m.name} атакует ${target.name}: ${top ? `к18 = ${r} против защиты ${def} — попадание: ${TOP_HITS}` : `к18 = ${r} ≥ ${def} — попадание`}, к6 = ${a.roll} → ${livesWord(-delta)}. У ${target.name} ${target.lives}/${target.maxLives}.`, 'damage'))
   if (target.status.charmed && delta < 0 && isConscious(target)) {
     delete target.status.charmed
     log.push(entry(`Боль приводит ${target.name} в чувство — чары спадают.`))

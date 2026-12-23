@@ -211,8 +211,17 @@ export interface LogEntry {
   kind?: 'hit' | 'miss' | 'damage' | 'spell' | 'info' | 'xp' | 'death' | 'flee' | 'luck'
 }
 
+/** Настройки игры — правила, которые стол включает и выключает сам (RULE_OPTIONS в src/engine/rules.ts, окно
+ *  «Настройки игры», docs/RULES.md, п. 30). Поля нет — правило в положении по умолчанию (`ruleOn`) */
+export interface GameRules {
+  /** ХАУСРУЛ: 18 на к18 — попадание при любой защите; false — по Инструкции (бросок ниже защиты не попадает никогда) */
+  topRollHits?: boolean
+}
+
 export interface CombatState {
   round: number
+  /** настройки игры на этот бой — копия state.rules: её кладёт сессия (startEncounter, setRule), движок читает отсюда */
+  rules?: GameRules
   /** повышения уровня в ход монстров (опыт за урон со временем, отражённое заклинание) — объявляет сессия */
   levelUps?: import('./character').LevelUp[]
   /** первый раунд — дистанция (метательное оружие и заклинания), затем ближний бой */
@@ -273,6 +282,8 @@ export interface GameState {
   gmMode: boolean
   /** разрешить в команде героев одного класса (ХАУСРУЛ владельца: по умолчанию классы не повторяются) */
   allowDuplicateClasses?: boolean
+  /** настройки игры: правила, которые стол выбрал сам (GameSession.setRule); новая партия их сохраняет */
+  rules?: GameRules
   combat: CombatState | null
   log: LogEntry[]
   /** найденные артефакты (номера), чтобы не выпадали повторно */

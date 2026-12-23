@@ -5,3 +5,5 @@ import { ref } from 'vue'
 export const savesOpen = ref(false)
 /** комната сетевой игры: код, ссылка, игроки, режим ведущего, «Отложить игру» */
 export const roomOpen = ref(false)
+/** настройки игры: правила, которые стол выбирает сам, и переключатели партии (GameSettings) */
+export const settingsOpen = ref(false)

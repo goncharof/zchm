@@ -84,6 +84,10 @@ describe('сетевая игра', () => {
     await expect(guest.c.call('nope', [])).rejects.toThrow(/Неизвестная команда/)
     await host.c.call('setAllowDuplicateClasses', [true])
     await guest.c.call('addHero', ['Боромир', 'warrior'])
+    // настройки игры — одни на комнату: меняет хозяин, видят все
+    await expect(guest.c.call('setRule', ['topRollHits', false])).rejects.toThrow(/хозяин/)
+    await host.c.call('setRule', ['topRollHits', false])
+    await until(() => guest.state.rules?.topRollHits === false)
     await until(() => guest.state.heroes.filter((h) => h.classId === 'warrior').length === 2)
   })
 

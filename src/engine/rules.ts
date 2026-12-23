@@ -11,6 +11,33 @@ export const XP_TRAP_FOUND = 400
 export const SEARCH_LUCK = 12
 export const XP_ARTIFACT_FOUND = 500
 export const MAX_LEVEL = 12
+/** наибольшее число на к18 */
+export const TOP_ROLL = 18
+
+export type RuleId = keyof GameRules
+export interface RuleOption {
+  id: RuleId
+  /** положение, пока стол не выбрал сам (и в старых сохранениях) */
+  default: boolean
+  title: string
+  /** что правило делает и что будет, если его выключить, — строка окна «Настройки игры» */
+  text: string
+}
+/** Настройки игры: правила, которые стол включает и выключает сам (окно «Настройки игры», GameSession.setRule).
+ *  Новая настройка — поле в GameRules, строка здесь и проверка `ruleOn` там, где правило действует */
+export const RULE_OPTIONS: readonly RuleOption[] = [
+  {
+    // ХАУСРУЛ (docs/RULES.md, п. 30): в Инструкции такого правила нет — без него герой в полном доспехе неуязвим
+    id: 'topRollHits',
+    default: true,
+    title: '18 на кубике попадает всегда',
+    text: 'Выпало 18 на к18 — удар попадает, какой бы ни была защита: и по герою, и по монстру. Выключено — по Инструкции: по герою с защитой 19 и выше монстры обычным ударом не попадают вовсе.',
+  },
+]
+/** Включено ли правило: выбор стола, а если его нет — положение по умолчанию */
+export function ruleOn(rules: GameRules | null | undefined, id: RuleId): boolean {
+  return rules?.[id] ?? RULE_OPTIONS.find((o) => o.id === id)?.default ?? false
+}
 
 /** Бегство: уровень монстра → число на к18 (стр. 18 Инструкции) */
 export function fleeTarget(maxMonsterLevel: number): number {
@@ -23,6 +50,7 @@ export function fleeTarget(maxMonsterLevel: number): number {
 }
 
 import type { ExtraAttackKind } from '@/types'
+import type { GameRules } from './model'
 
 export interface ExtraAttackRule {
   kind: ExtraAttackKind

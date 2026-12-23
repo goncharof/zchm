@@ -2,12 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  BookOpen, Castle, Dice5, DoorOpen, Home, Info, Save, Map as MapIcon, Menu, MessageCircle, MessagesSquare, ScrollText, Skull, Sparkles, Store, Swords, Users, Volume2, VolumeX, X,
+  BookOpen, Castle, Dice5, DoorOpen, Home, Info, Save, Map as MapIcon, Menu, MessageCircle, MessagesSquare, ScrollText, Settings, Skull, Sparkles, Store, Swords, Users, Volume2, VolumeX, X,
 } from 'lucide-vue-next'
 import DiceTray from '@/components/DiceTray.vue'
 import GmChat from '@/components/GmChat.vue'
 import OnlinePanel from '@/components/OnlinePanel.vue'
 import SavesPanel from '@/components/SavesPanel.vue'
+import GameSettings from '@/components/GameSettings.vue'
 import CrashDialog from '@/components/CrashDialog.vue'
 import { useGameStore } from '@/stores/game'
 import { idx } from '@/data'
@@ -16,7 +17,7 @@ import { speak, speechPrefs, spokenIds } from '@/ui/speech'
 import { playLog, setSound, soundOn } from '@/ui/sound'
 import { classArt, pct, savedTime } from '@/ui/format'
 import { updateAvailable } from '@/ui/version'
-import { roomOpen, savesOpen } from '@/ui/dialogs'
+import { roomOpen, savesOpen, settingsOpen } from '@/ui/dialogs'
 import { partyLost } from '@/engine/character'
 
 const store = useGameStore()
@@ -44,7 +45,7 @@ const onTable = computed(() => route.path === '/table')
 // чат уже на экране: за столом и в локации, где вместо текста книги — ведущий (как hideText в LocationView);
 // плавающая кнопка там не нужна и закрывала бы «Готов» и поле реплики
 const chatOnScreen = computed(() => onTable.value || (route.path.startsWith('/location/') && (store.aiGm || (store.online && !store.isGm))))
-watch(() => route.fullPath, () => { more.value = false; refMenu.value = false; savesOpen.value = false; roomOpen.value = false; if (route.path === '/table') chatOpen.value = false })
+watch(() => route.fullPath, () => { more.value = false; refMenu.value = false; savesOpen.value = false; roomOpen.value = false; settingsOpen.value = false; if (route.path === '/table') chatOpen.value = false })
 // полоса партии — там, где за героями следят, но их листов на экране нет: в бою, на главной и в «Партии» герои уже
 // показаны, в лавке — рядом «Покупает» с монетами и героями в трактире, в справочнике они не нужны
 const partyBar = computed(() => heroes.value.length > 0 && ['/map', '/location', '/table'].some((x) => route.path.startsWith(x)))
@@ -52,7 +53,7 @@ watchEffect(() => document.documentElement.classList.toggle('no-partybar', !part
 // меню «Справочник» и плавающий чат закрываются щелчком мимо и клавишей Esc
 const moreRef = ref<HTMLElement | null>(null)
 function onDocClick(e: MouseEvent) { if (refMenu.value && moreRef.value && !moreRef.value.contains(e.target as Node)) refMenu.value = false }
-function onKey(e: KeyboardEvent) { if (e.key === 'Escape') { refMenu.value = false; more.value = false; chatOpen.value = false; savesOpen.value = false; roomOpen.value = false } }
+function onKey(e: KeyboardEvent) { if (e.key === 'Escape') { refMenu.value = false; more.value = false; chatOpen.value = false; savesOpen.value = false; roomOpen.value = false; settingsOpen.value = false } }
 onMounted(() => { document.addEventListener('click', onDocClick); document.addEventListener('keydown', onKey) })
 onBeforeUnmount(() => { document.removeEventListener('click', onDocClick); document.removeEventListener('keydown', onKey) })
 
@@ -122,6 +123,7 @@ const saveTitle = computed(() => saveLost.value ? 'Нет связи с серв
         </button>
         <button class="icon ghost icon-btn" title="Кубики" aria-label="Кубики" @click="dice = true"><Dice5 :size="20" /></button>
         <button class="icon ghost icon-btn hide-phone" :class="{ off: !soundOn }" :title="soundTitle" aria-label="Звук" :aria-pressed="soundOn" @click="setSound(!soundOn)"><component :is="soundOn ? Volume2 : VolumeX" :size="20" /></button>
+        <button class="icon ghost icon-btn hide-phone" title="Настройки игры" aria-label="Настройки игры" @click="settingsOpen = true"><Settings :size="20" /></button>
         <button v-if="store.online && !onTable" class="icon ghost icon-btn" title="Чат" aria-label="Чат" @click="chatOpen = !chatOpen">
           <MessageCircle :size="20" /><span v-if="unread" class="count">{{ unread > 99 ? '99+' : unread }}</span>
         </button>
@@ -168,6 +170,7 @@ const saveTitle = computed(() => saveLost.value ? 'Нет связи с серв
         <router-link v-for="r in reference" :key="r.to" :to="r.to"><component :is="r.icon" :size="22" />{{ r.label }}</router-link>
         <button @click="more = false; dice = true"><Dice5 :size="22" />Кубики</button>
         <button @click="more = false; savesOpen = true"><Save :size="22" />Сохранения</button>
+        <button @click="more = false; settingsOpen = true"><Settings :size="22" />Настройки</button>
         <button :aria-pressed="soundOn" @click="setSound(!soundOn)"><component :is="soundOn ? Volume2 : VolumeX" :size="22" />{{ soundOn ? 'Звук включён' : 'Звук выключен' }}</button>
         <button v-if="store.online" @click="more = false; roomOpen = true"><DoorOpen :size="22" />Комната</button>
       </div>
@@ -197,6 +200,12 @@ const saveTitle = computed(() => saveLost.value ? 'Нет связи с серв
     <div class="modal" role="dialog" aria-modal="true" aria-label="Сохранения" style="max-width:560px">
       <div class="row between"><h3>Сохранения</h3><button class="small" @click="savesOpen = false">Закрыть</button></div>
       <SavesPanel @done="savesOpen = false" />
+    </div>
+  </div>
+  <div v-if="settingsOpen" class="modal-back" @click.self="settingsOpen = false">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Настройки игры" style="max-width:560px">
+      <div class="row between"><h3>Настройки игры</h3><button class="small" @click="settingsOpen = false">Закрыть</button></div>
+      <GameSettings />
     </div>
   </div>
   <div v-if="roomOpen && store.online" class="modal-back" @click.self="roomOpen = false">

@@ -9,6 +9,7 @@ import type { Caster, WorldMap } from '@/types'
 import { idx, loadWorld } from '@/data'
 import type { CombatState, EquipSlot, GameState, Hero, InventoryKind, LogEntry, ShopKind } from '@/engine/model'
 import type { EncounterSpec } from '@/engine/combat'
+import type { RuleId } from '@/engine/rules'
 import type { CastResult } from '@/engine/spells'
 import { GameSession, blankGame, migrate, parseSave, runCommand, type CommandArgs, type CommandName, type CommandResult } from '@/game/session'
 import { NetClient, forgetRoom, recentRooms, rememberRoom, savedSession, type RecentRoom } from '@/net/client'
@@ -374,6 +375,7 @@ export const useGameStore = defineStore('game', () => {
     monstersAct: () => cmd('monstersAct'),
     endCombat: () => cmd('endCombat'),
     setAllowDuplicateClasses: (on: boolean) => cmd('setAllowDuplicateClasses', on),
+    setRule: (id: RuleId, on: boolean) => cmd('setRule', id, on),
     takeLoot: (heroUid: string, lootUid: string) => cmd('takeLoot', heroUid, lootUid),
     abortCombat: () => cmd('abortCombat'),
     endHeroesTurn: () => cmd('endHeroesTurn'),

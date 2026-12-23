@@ -19,7 +19,7 @@ import { plural } from '@/ui/format'
 import { allNodes, effectLabel, findNode, gameHasOutcomes, gameLimit, gamesPlayed, guards, paragraphTree, parentOf } from './tree'
 import { headingAfter, roomOf, secretKey, secretsIn, whyBlocked } from '@/engine/plans'
 import { spellVerdict } from './spell-verdicts'
-import { DEAD_AT, REST_COST_PER_DAY, REST_LIVES_PER_DAY, REST_MANA_PER_DAY, SEARCH_LUCK, XP_ARTIFACT_FOUND, XP_TRAP_FOUND } from '@/engine/rules'
+import { DEAD_AT, REST_COST_PER_DAY, REST_LIVES_PER_DAY, REST_MANA_PER_DAY, RULE_OPTIONS, SEARCH_LUCK, XP_ARTIFACT_FOUND, XP_TRAP_FOUND, type RuleId } from '@/engine/rules'
 import { livesWord, xpWord, coinsWord } from '@/engine/words'
 
 export const LOG_CAP = 500
@@ -160,8 +160,11 @@ export class GameSession {
   /** Начать заново в этом же объекте состояния (сохраняет ссылку для сервера и реактивности) */
   newGame(startNodeId?: string): void {
     const fresh = blankGame(startNodeId)
+    // настройки игры — выбор стола, а не партии: новая партия играет по тем же
+    const rules = this.state.rules
     for (const k of Object.keys(this.state) as (keyof GameState)[]) delete (this.state as Partial<GameState>)[k]
     Object.assign(this.state, fresh)
+    if (rules) this.state.rules = rules
     this.log('Новая партия. Каждый герой получает 40 монет на снаряжение.')
   }
   addHero(name: string, classId: string): Hero {
@@ -184,6 +187,14 @@ export class GameSession {
   setAllowDuplicateClasses(on: boolean): void {
     this.state.allowDuplicateClasses = !!on
     this.log(on ? 'Теперь в команде можно иметь героев одного класса.' : 'В команде снова только разные классы.')
+  }
+  /** Настройка игры — правило, которое стол выбирает сам (RULE_OPTIONS): действует сразу, в том числе в идущем бою */
+  setRule(id: RuleId, on: boolean): void {
+    const opt = RULE_OPTIONS.find((o) => o.id === id)
+    if (!opt) throw new GameError('Нет такой настройки игры')
+    this.state.rules = { ...this.state.rules, [opt.id]: !!on }
+    if (this.state.combat) this.state.combat.rules = { ...this.state.rules }
+    this.log(`Настройки игры: «${opt.title}» — ${on ? 'включено' : 'выключено'}.`)
   }
   quickStart(): void {
     this.newGame()
@@ -1016,6 +1027,7 @@ export class GameSession {
     // бой — партия уже не у прилавка: купленное могло побывать в деле, назад его не берут
     delete this.state.shopVisit
     const { state, log: entries } = startCombat(specs, idx, returnTo)
+    if (this.state.rules) state.rules = { ...this.state.rules }
     if (at) state.bookPlace = at
     state.before = Object.fromEntries(this.heroes.map((h) => [h.uid, { lives: h.lives, mana: h.mana, level: h.level }]))
     // второе действие воина 12 уровня — и в раунде дистанции
@@ -1229,7 +1241,7 @@ export type CommandRole =
   | 'host' // хозяин комнаты
 
 export const COMMANDS = {
-  note: 'party', setAllowDuplicateClasses: 'host', setStart: 'party',
+  note: 'party', setAllowDuplicateClasses: 'host', setRule: 'host', setStart: 'party',
   addHero: 'party', removeHero: 'owner', renameHero: 'owner',
   newGame: 'host', quickStart: 'host', toggleGm: 'host',
   buyItem: 'owner', refundItem: 'owner', sellItem: 'owner', equipItem: 'owner', unequipItem: 'owner', dropItem: 'owner', transferItem: 'owner', giveCoins: 'owner',

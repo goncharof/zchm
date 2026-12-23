@@ -763,6 +763,12 @@ button.map-node.anchor-right:active:not(:disabled) { transform: translate(calc(-
   box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--line), 0 0 0 1px #000, 0 20px 60px rgba(0, 0, 0, .7);
 }
 
+/* окно «Настройки игры» (GameSettings): переключатель и под ним — что он делает */
+.settings-h { margin: .9rem 0 .1rem; color: var(--stone-hi); }
+.setting { padding: .35rem 0 .55rem; border-top: 1px solid var(--line); }
+.setting .switch-row { color: var(--ink); font-size: .95rem; padding: 0; }
+.setting p { margin: 0 0 0 calc(34px + .45rem); }
+
 /* окно «Что-то сломалось» (CrashDialog): поверх остальных окон */
 .crash-back { z-index: 90; }
 .crash h3 { display: flex; align-items: center; gap: .45rem; color: var(--blood-2); }

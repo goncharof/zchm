@@ -8,7 +8,7 @@ import { attacksLabel, heroDefense, heroWeapons, isActive } from '@/engine/chara
 import { fightLog, toHit } from '@/engine/combat'
 import { entryName, salePrice } from '@/engine/inventory'
 import type { LootItem } from '@/engine/loot'
-import { fleeTarget } from '@/engine/rules'
+import { fleeTarget, ruleOn, TOP_ROLL } from '@/engine/rules'
 import { roundsWord } from '@/engine/words'
 import { wardName } from '@/engine/spells'
 import { useGameStore } from '@/stores/game'
@@ -97,7 +97,8 @@ function heroState(h: Hero) {
 function needRoll(h: Hero, slot: string) {
   if (!targetMonster.value) return ''
   const w = slot === 'unarmed' ? null : heroWeapons(h, idx).find((x) => x.slot === slot) ?? null
-  const n = toHit(h, w, targetMonster.value, idx)
+  // настройка игры «18 на кубике попадает всегда»: больше 18 на к18 не нужно никогда
+  const n = Math.min(toHit(h, w, targetMonster.value, idx), ruleOn(c.value?.rules, 'topRollHits') ? TOP_ROLL : Infinity)
   return n <= 1 || w?.alwaysHits ? 'попадает всегда' : `нужно ${n}+`
 }
 function weaponReady(w: ReturnType<typeof heroWeapons>[number]) {

@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { Settings } from 'lucide-vue-next'
 import { gameData } from '@/data'
-import { BOTTLES, EXTRA_ATTACKS } from '@/engine/rules'
+import { BOTTLES, EXTRA_ATTACKS, ruleOn } from '@/engine/rules'
+import { useGameStore } from '@/stores/game'
+import { settingsOpen } from '@/ui/dialogs'
 import { HAND_NAMES, attacksStr } from '@/ui/format'
 import HowToPlay from '@/components/HowToPlay.vue'
 
 const STAT: Record<string, string> = { strength: 'сила', dexterity: 'ловкость', accuracy: 'меткость', luck: 'удача', defense: 'защита' }
 const cls = ref(gameData.classes[0].id)
+const store = useGameStore()
+/** настройка игры «18 на кубике попадает всегда» — справка говорит о правилах, по которым идёт эта партия */
+const topHits = computed(() => ruleOn(store.game?.rules, 'topRollHits'))
 const FLEE = [['1–2', 10], ['3–4', 11], ['5–6', 12], ['7–8', 13], ['9–10', 14], ['11–12', 15]]
 function bonus(b?: Record<string, number>) {
   return b ? Object.entries(b).map(([k, v]) => `${STAT[k]} +${v}`).join(', ') : ''
@@ -14,7 +20,10 @@ function bonus(b?: Record<string, number>) {
 </script>
 
 <template>
-  <h1>Правила</h1>
+  <div class="row between">
+    <h1>Правила</h1>
+    <button class="small" @click="settingsOpen = true"><Settings :size="15" aria-hidden="true" />Настройки игры</button>
+  </div>
   <p class="muted small">Краткая справка по Инструкции «Заклятья Чёрного мага» (1997). Где правила неполны, используются трактовки, описанные в разделе «Об игре».</p>
   <div class="cols c11">
     <div>
@@ -31,7 +40,9 @@ function bonus(b?: Record<string, number>) {
           <li>Первый раунд — <b>дистанция</b>: можно стрелять из луков и арбалетов, метать дротики и копья, колдовать.</li>
           <li>Затем противники сходятся, бросается <b>инициатива</b> (к18 за каждую сторону, больше — ходит первой).</li>
           <li>За раунд герой делает <b>одно действие</b>: удар одним оружием, выстрел, заклинание, бегство.</li>
-          <li><b>Попадание</b>: к18 + ловкость (для метательного — меткость) ≥ защита цели.</li>
+          <li><b>Попадание</b>: к18 + ловкость (для метательного — меткость) ≥ защита цели.
+            <template v-if="topHits"> Выпало 18 — попадание при любой защите: и по монстру, и по герою (настройка игры).</template>
+            <template v-else> Настройка «18 на кубике попадает всегда» выключена: по герою с защитой 19 и выше монстры обычным ударом не попадают.</template></li>
           <li><b>Урон</b>: бросок к6 по таблице атак оружия + сила (сила не прибавляется к метательному).</li>
           <li><b>Опыт</b>: «очки» монстра за каждую отнятую у него жизнь.</li>
         </ol>

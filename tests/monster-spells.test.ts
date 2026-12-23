@@ -101,6 +101,7 @@ describe('заклинания монстров', () => {
     // очарованного второй раз не очаровывают: фурия просто бьёт
     expect(monsterCast(st, f, [w], idx)).toBeNull()
     f.hitMod = -100 // фурия промахивается, чтобы чары не снял удар
+    st.rules = { topRollHits: false } // к18 здесь тоже выпадет 18 — без настройки «18 попадает всегда» это промах
     setRng(() => 0.99) // к6 = 6: чары держатся
     monstersTurn(st, [w], idx)
     expect(w.status.charmed).toBe(f.uid)
@@ -113,6 +114,7 @@ describe('заклинания монстров', () => {
     w.status.charmed = st2.monsters[0].uid
     st2.monsters[0].dead = true
     st2.monsters[1].hitMod = -100
+    st2.rules = { topRollHits: false }
     setRng(() => 0.99)
     expect(monstersTurn(st2, [w], idx).map((e) => e.text).join(' ')).toContain('Чары рассеиваются')
     expect(w.status.charmed).toBeUndefined()
