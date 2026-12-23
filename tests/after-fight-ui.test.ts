@@ -15,6 +15,8 @@ import { seededRng, setRng } from '@/engine/dice'
 afterEach(() => setRng(seededRng(1)))
 
 const settle = async () => { await nextTick(); await new Promise((r) => setTimeout(r, 20)); await nextTick() }
+/** переход на экран: его модуль грузится лениво и на медленной машине не укладывается в пару тиков */
+const arrive = async (path: string) => { for (let i = 0; i < 150 && router.currentRoute.value.path !== path; i++) await settle(); await settle() }
 function mount() {
   localStorage.clear()
   window.scrollTo = () => {}
@@ -40,7 +42,7 @@ describe('после проигранного боя', () => {
     await router.push('/combat'); await router.isReady(); await settle()
     expect(el.textContent).toContain('С поля боя никто не ушёл: помочь лежащим без сознания некому — они погибнут.')
     button(el, 'Завершить бой')!.click()
-    await settle(); await settle()
+    await arrive('/')
     expect(store.heroes.every((h) => h.status.dead)).toBe(true)
     expect(router.currentRoute.value.path).toBe('/')
     expect(el.textContent).toContain('Партия погибла')
@@ -65,7 +67,7 @@ describe('после проигранного боя', () => {
     await router.push('/combat'); await router.isReady(); await settle()
     expect(el.textContent).toContain(`${first.name}: вынесет с поля боя тех, кто без сознания.`)
     button(el, 'Завершить бой')!.click()
-    await settle(); await settle()
+    await arrive('/location/zolotoy-gorod')
     expect(store.heroes.some((h) => h.status.dead)).toBe(false)
     expect(router.currentRoute.value.path).toBe('/location/zolotoy-gorod')
     expect(errors).toEqual([])
