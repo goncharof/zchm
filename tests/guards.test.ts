@@ -234,3 +234,81 @@ describe('поражение в бою', () => {
     expect(s.state.room).toBe(40)
   })
 })
+
+describe('настройки игры: оба правила стол может выключить', () => {
+  it('«Мимо напавших не пройти» выключена — стражи нет, чары не тратятся; план локации действует как прежде', () => {
+    const s = inCastle()
+    expect(() => s.moveTo(2)).toThrow(/Дальше не пройти/)
+    s.setRule('guardsBar', false)
+    expect(s.guardsHere()).toEqual([])
+    expect(s.roomBlocked(2)).toBeNull()
+    // не по соседству — по-прежнему нельзя: настройка снимает стражу, а не стены
+    expect(s.roomBlocked(7)).toBeTruthy()
+    expect(s.roomBlocked(7)).not.toMatch(/на пути/)
+    for (const h of s.heroes) h.buffs.push(ward('invisible'))
+    s.moveTo(2)
+    expect(s.state.room).toBe(2)
+    // проскальзывать было не мимо кого — «Невидимость» цела
+    expect(s.heroes.every((h) => h.buffs.some((b) => b.ward === 'invisible'))).toBe(true)
+    expect(s.state.log.some((e) => /проскальзывает мимо незамеченной/.test(e.text))).toBe(false)
+    // правило вернули — назгул снова на пути
+    for (const h of s.heroes) h.buffs = []
+    s.setRule('guardsBar', true)
+    expect(s.roomBlocked(3)).toMatch(/на пути Назгул/)
+  })
+
+  it('«Мимо напавших не пройти» выключена — бегство из боя дорогу открывает, и сценарный ведущий пускает дальше', () => {
+    const quiet: GmContext = { stateChanged() {}, roomChanged() {}, chat: (room, m) => room.addChat(m), updateChat() {}, delta() {}, done() {}, notice() {}, persist() {}, voting: () => false, vote() {} }
+    const room = new Room('TEST', 'script', blankGame(), W)
+    const s = inCastle(1, room.session())
+    s.setRule('guardsBar', false)
+    s.bookMark(`${CASTLE}:1:b`, 'open')
+    fight(s, `${CASTLE}:1:b`, ORCS, 'flee')
+    const player = room.addPlayer('Игрок', true)
+    const gm = new ScriptedGm(quiet)
+    gm.presentParagraph(room, CASTLE, 1, player.id)
+    gm.goRoom(room, 2, player.id)
+    expect(room.state.room).toBe(2)
+  })
+
+  it('«Проигранный бой губит партию» выключена — павших не добивают, отдых ставит их на ноги', () => {
+    const s = new GameSession(blankGame(), W)
+    s.quickStart()
+    s.setRule('defeatKills', false)
+    s.startEncounter([{ monsterId: 'ork', count: 3 }])
+    const c = s.combat!
+    for (const h of s.heroes) changeLives(h, -h.lives)
+    checkEnd(c, s.heroes)
+    expect(c.finished).toBe('defeat')
+    s.endCombat()
+    expect(s.heroes.some((h) => h.status.dead)).toBe(false)
+    expect(s.heroes.every((h) => h.status.unconscious)).toBe(true)
+    expect(s.state.log.at(-1)!.text).toBe('Поле боя осталось за врагом: Конан, Мерлин, Брат Тук, Бильбо — без сознания. На ноги их поставят лечение или отдых в трактире.')
+    expect(s.state.log.at(-1)!.kind).not.toBe('death')
+    expect(reminders(s.state).some((r) => /Партия погибла/.test(r))).toBe(false)
+    // сутки в трактире — 2 монеты с героя
+    for (const h of s.heroes) h.money = 10
+    s.restAll(1)
+    expect(s.heroes.every((h) => !h.status.unconscious && h.lives > 0)).toBe(true)
+  })
+
+  it('«Проигранный бой губит партию» выключена — сбежавший по-прежнему выносит лежащих, а сценарный ведущий никого не добивает', () => {
+    const s = new GameSession(blankGame(), W)
+    s.quickStart()
+    s.setRule('defeatKills', false)
+    s.startEncounter([{ monsterId: 'ork', count: 3 }])
+    s.combat!.escaped.push(s.heroes[0].uid)
+    for (const h of s.heroes.slice(1)) changeLives(h, -h.lives)
+    checkEnd(s.combat!, s.heroes)
+    s.endCombat()
+    expect(s.state.log.at(-1)!.text).toMatch(/Конан: уносит с поля боя тех, кто без сознания/)
+    const room = new Room('TEST', 'script', blankGame(), W)
+    room.session().quickStart()
+    room.session().setRule('defeatKills', false)
+    room.session().startEncounter([{ monsterId: 'ork', count: 3 }])
+    for (const h of room.state.heroes) changeLives(h, -h.lives)
+    checkEnd(room.state.combat!, room.state.heroes)
+    room.session().endCombat()
+    expect(room.state.heroes.some((h) => !!h.status.dead)).toBe(false)
+  })
+})

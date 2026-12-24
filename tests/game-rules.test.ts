@@ -108,6 +108,31 @@ describe('настройка игры «18 на кубике попадает в
   })
 })
 
+describe('перечень настроек игры', () => {
+  it('три правила стола — все включены по умолчанию, и в старом сохранении тоже', () => {
+    expect(RULE_OPTIONS.map((o) => [o.id, o.default])).toEqual([['topRollHits', true], ['guardsBar', true], ['defeatKills', true]])
+    const old = blankGame()
+    delete old.rules
+    const rules = parseSave(JSON.stringify(old)).rules
+    for (const o of RULE_OPTIONS) expect(ruleOn(rules, o.id), o.id).toBe(true)
+    expect(ruleOn({ guardsBar: false }, 'guardsBar')).toBe(false)
+    expect(ruleOn({ guardsBar: false }, 'defeatKills')).toBe(true)
+  })
+
+  it('настройки не затирают друг друга, каждая пишет в журнал своё название', () => {
+    const g = new GameSession(blankGame(), null)
+    g.quickStart()
+    g.setRule('guardsBar', false)
+    expect(g.state.log.at(-1)!.text).toBe('Настройки игры: «Мимо напавших не пройти» — выключено.')
+    g.setRule('defeatKills', false)
+    expect(g.state.log.at(-1)!.text).toBe('Настройки игры: «Проигранный бой губит партию» — выключено.')
+    expect(g.state.rules).toEqual({ guardsBar: false, defeatKills: false })
+    g.setRule('guardsBar', true)
+    expect(g.state.rules).toEqual({ guardsBar: true, defeatKills: false })
+    // что делают сами правила — tests/guards.test.ts, «настройки игры: оба правила стол может выключить»
+  })
+})
+
 describe('команда setRule', () => {
   it('меняет настройку, пишет в журнал и действует в идущем бою', () => {
     const g = new GameSession(blankGame(), null)

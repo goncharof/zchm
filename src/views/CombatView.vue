@@ -164,8 +164,9 @@ const recentShown = computed(() => recent.value.slice(-LAST_SHOWN))
 const diceOf = (text: string) => [...text.matchAll(/(?<!\d)к(\d+) = (\d+)/g)].slice(0, 2).map((m) => ({ sides: Number(m[1]), value: Number(m[2]) }))
 const logBox = ref<HTMLElement | null>(null)
 function toLog() { void nextTick(() => logBox.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })) }
-/** чем кончится проигранный бой (docs/RULES.md, п. 27): полегли все — партия гибнет, сбежавший выносит лежащих. С
- *  ведущим за столом («Режим ведущего», живой или ИИ-ведущий) судьбу павших решает он — строки нет */
+/** чем кончится проигранный бой (docs/RULES.md, п. 27): полегли все — партия гибнет (настройка игры; выключена — павшие
+ *  остаются без сознания), сбежавший выносит лежащих. С ведущим за столом («Режим ведущего», живой или ИИ-ведущий)
+ *  судьбу павших решает он — строки нет */
 const fate = computed(() => {
   const cb = c.value
   if (!cb || cb.finished !== 'defeat' || store.game?.gmMode || (store.online && (store.room?.gm === 'human' || store.room?.gm === 'ai'))) return ''
@@ -174,7 +175,9 @@ const fate = computed(() => {
   const carriers = store.heroes.filter((h) => !h.status.dead && cb.escaped.includes(h.uid))
   return carriers.length
     ? `${carriers.map((h) => h.name).join(', ')}: ${carriers.length > 1 ? 'вынесут' : 'вынесет'} с поля боя тех, кто без сознания.`
-    : 'С поля боя никто не ушёл: помочь лежащим без сознания некому — они погибнут. Исход «проиграли» в книге, если он есть, решит иначе.'
+    : ruleOn(store.game?.rules, 'defeatKills')
+      ? 'С поля боя никто не ушёл: помочь лежащим без сознания некому — они погибнут. Исход «проиграли» в книге, если он есть, решит иначе.'
+      : 'С поля боя никто не ушёл: герои останутся без сознания — на ноги их поставят лечение или отдых в трактире.'
 })
 function finish() {
   const back = c.value?.returnTo

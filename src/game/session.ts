@@ -19,7 +19,7 @@ import { plural } from '@/ui/format'
 import { allNodes, effectLabel, findNode, gameHasOutcomes, gameLimit, gamesPlayed, guards, paragraphTree, parentOf } from './tree'
 import { headingAfter, roomOf, secretKey, secretsIn, whyBlocked } from '@/engine/plans'
 import { spellVerdict } from './spell-verdicts'
-import { DEAD_AT, REST_COST_PER_DAY, REST_LIVES_PER_DAY, REST_MANA_PER_DAY, RULE_OPTIONS, SEARCH_LUCK, XP_ARTIFACT_FOUND, XP_TRAP_FOUND, type RuleId } from '@/engine/rules'
+import { DEAD_AT, REST_COST_PER_DAY, REST_LIVES_PER_DAY, REST_MANA_PER_DAY, RULE_OPTIONS, SEARCH_LUCK, XP_ARTIFACT_FOUND, XP_TRAP_FOUND, ruleOn, type RuleId } from '@/engine/rules'
 import { livesWord, xpWord, coinsWord } from '@/engine/words'
 
 export const LOG_CAP = 500
@@ -553,6 +553,8 @@ export class GameSession {
     const locId = this.state.locationId
     const p = locId && this.state.room != null ? idx.locationById.get(locId)?.paragraphs.find((x) => x.n === this.state.room) : undefined
     if (!p || !locId || n === this.state.room || (this.state.visited[locId] ?? []).includes(n) || this.state.gmMode || !idx.planById.has(locId)) return
+    // правило выключено настройкой игры — стражи нет не из-за чар: рассеивать нечего
+    if (!ruleOn(this.state.rules, 'guardsBar')) return
     if (!guards(paragraphTree(p), `${locId}:${p.n}`, this.state.claimed ?? []).length || this.guardsHere().length) return
     for (const h of this.heroes) h.buffs = h.buffs.filter((b) => !(b.stat === 'ward' && (b.ward === 'invisible' || b.ward === 'undead')))
     this.log('Партия проскальзывает мимо незамеченной — и чары рассеиваются.', 'spell')
@@ -602,8 +604,10 @@ export class GameSession {
     return null
   }
   /** Кто не пускает партию вглубь из помещения, где она стоит (src/game/tree.ts, guards). Пусто — путь свободен; под
-   *  «Невидимостью» (или «Отворотом мертвецов» мимо мертвецов) на всех живых героях партию не замечают */
+   *  «Невидимостью» (или «Отворотом мертвецов» мимо мертвецов) на всех живых героях партию не замечают. Настройка
+   *  игры «Мимо напавших не пройти» выключена — не держит никто */
   guardsHere(): { id: string; count: number }[] {
+    if (!ruleOn(this.state.rules, 'guardsBar')) return []
     const locId = this.state.locationId
     const p = locId && this.state.room != null ? idx.locationById.get(locId)?.paragraphs.find((x) => x.n === this.state.room) : undefined
     if (!p) return []
@@ -1186,12 +1190,13 @@ export class GameSession {
     this.state.combat = null
     // ХАУСРУЛ: поражение. Стр. 7: без сознания герой «неспособен двигаться и защищаться» и «может быть вылечен своими
     // спутниками». Полегли все и никто не ушёл — помочь некому, партия гибнет. Если хоть один герой сбежал, он выносит
-    // лежащих с поля боя: они живы, но без сознания. Исключения: исход «проиграли» в книге (судьбу решает она) и
-    // ведущий за столом (решает он)
+    // лежащих с поля боя: они живы, но без сознания. Исключения: исход «проиграли» в книге (судьбу решает она),
+    // ведущий за столом (решает он) и настройка игры «Проигранный бой губит партию» — выключена: павших не добивают
     if (combat.finished === 'defeat' && !this.state.gmMode && !this.gmDecides && !this.loseByBook(combat.bookPlace)) {
       const fallen = this.heroes.filter((h) => !h.status.dead && !isConscious(h) && !combat.escaped.includes(h.uid))
       const carriers = this.heroes.filter((h) => !h.status.dead && combat.escaped.includes(h.uid))
       if (fallen.length && carriers.length) this.log(`${carriers.map((h) => h.name).join(', ')}: ${carriers.length > 1 ? 'уносят' : 'уносит'} с поля боя тех, кто без сознания, — ${fallen.map((h) => h.name).join(', ')}.`)
+      else if (fallen.length && !ruleOn(this.state.rules, 'defeatKills')) this.log(`Поле боя осталось за врагом: ${fallen.map((h) => h.name).join(', ')} — без сознания. На ноги ${fallen.length > 1 ? 'их' : 'героя'} поставят лечение или отдых в трактире.`)
       else if (fallen.length) {
         for (const h of fallen) { h.lives = DEAD_AT; changeLives(h, 0) }
         this.log(`Поле боя осталось за врагом, и помочь павшим некому: ${fallen.map((h) => h.name).join(', ')} — ${fallen.length > 1 ? 'погибают' : 'погибает'}.`, 'death')

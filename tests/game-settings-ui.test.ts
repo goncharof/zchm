@@ -48,6 +48,26 @@ describe('окно «Настройки игры»', () => {
     app.unmount()
   })
 
+  it('в окне три правила; справка «Правила» говорит, какие из них выключены', async () => {
+    const { app, el, errors, store } = mount()
+    await store.quickStart()
+    await router.push('/rules'); await router.isReady(); await settle()
+    expect(el.textContent).toContain('Бегство и поражение дороги не открывают')
+    expect(el.textContent).toContain('Сбежал хоть один — он выносит с поля боя')
+    el.querySelector<HTMLButtonElement>('button[aria-label="Настройки игры"]')!.click()
+    await settle()
+    const titles = [...el.querySelectorAll('.setting label')].map((l) => l.textContent!.trim())
+    expect(titles.slice(0, 3)).toEqual(['18 на кубике попадает всегда', 'Мимо напавших не пройти', 'Проигранный бой губит партию'])
+    const sw = (title: string) => [...el.querySelectorAll<HTMLLabelElement>('.setting label')].find((l) => l.textContent?.includes(title))!.querySelector('input')!
+    for (const t of titles.slice(1, 3)) { expect(sw(t).checked).toBe(true); sw(t).dispatchEvent(new Event('change')); await settle() }
+    expect(store.game!.rules).toEqual({ guardsBar: false, defeatKills: false })
+    expect(el.textContent).toContain('Бегство и поражение дорогу открывают')
+    expect(el.textContent).toContain('их никто не добивает')
+    expect(el.textContent).not.toContain('Сбежал хоть один — он выносит с поля боя')
+    expect(errors).toEqual([])
+    app.unmount()
+  })
+
   it('в бою подсказка не просит больше 18, пока правило включено', async () => {
     const { app, el, errors, store } = mount()
     await store.quickStart()

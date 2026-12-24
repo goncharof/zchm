@@ -11,8 +11,10 @@ import HowToPlay from '@/components/HowToPlay.vue'
 const STAT: Record<string, string> = { strength: 'сила', dexterity: 'ловкость', accuracy: 'меткость', luck: 'удача', defense: 'защита' }
 const cls = ref(gameData.classes[0].id)
 const store = useGameStore()
-/** настройка игры «18 на кубике попадает всегда» — справка говорит о правилах, по которым идёт эта партия */
+/** настройки игры — справка говорит о правилах, по которым идёт эта партия */
 const topHits = computed(() => ruleOn(store.game?.rules, 'topRollHits'))
+const guardsBar = computed(() => ruleOn(store.game?.rules, 'guardsBar'))
+const defeatKills = computed(() => ruleOn(store.game?.rules, 'defeatKills'))
 const FLEE = [['1–2', 10], ['3–4', 11], ['5–6', 12], ['7–8', 13], ['9–10', 14], ['11–12', 15]]
 function bonus(b?: Record<string, number>) {
   return b ? Object.entries(b).map(([k, v]) => `${STAT[k]} +${v}`).join(', ') : ''
@@ -50,8 +52,10 @@ function bonus(b?: Record<string, number>) {
         <h3>Бегство</h3>
         <table class="list"><thead><tr><th>Уровень монстров</th><th>Нужно на к18</th></tr></thead>
           <tbody><tr v-for="r in FLEE" :key="r[0]"><td>{{ r[0] }}</td><td>{{ r[1] }}+</td></tr></tbody></table>
-        <p class="small" style="margin-top:.5rem">Бегство и поражение дороги не открывают: мимо тех, кто напал или стоит на пути, вглубь локации не пройти, пока бой не выигран. Вернуться туда, где партия уже была, и уйти из локации — можно.</p>
-        <p class="small">Если в бою полегли все герои и никто не сбежал — помочь им некому, партия гибнет. Сбежал хоть один — он выносит с поля боя тех, кто без сознания.</p>
+        <p v-if="guardsBar" class="small" style="margin-top:.5rem">Бегство и поражение дороги не открывают: мимо тех, кто напал или стоит на пути, вглубь локации не пройти, пока бой не выигран. Вернуться туда, где партия уже была, и уйти из локации — можно.</p>
+        <p v-else class="small" style="margin-top:.5rem">Бегство и поражение дорогу открывают: партия может идти дальше мимо тех, кто напал (настройка игры «Мимо напавших не пройти» выключена).</p>
+        <p v-if="defeatKills" class="small">Если в бою полегли все герои и никто не сбежал — помочь им некому, партия гибнет. Сбежал хоть один — он выносит с поля боя тех, кто без сознания.</p>
+        <p v-else class="small">Если в бою полегли все герои, их никто не добивает: они остаются без сознания, пока их не вылечат или они не отдохнут в трактире (настройка игры «Проигранный бой губит партию» выключена).</p>
         <h3 style="margin-top:.8rem">Дополнительные атаки монстров</h3>
         <p class="small muted">Пробив защиту, монстр бросает к18; выпало не меньше его порога — вместо обычного удара применяет особую атаку. Герой может избежать её броском удачи.</p>
         <table class="list stack"><thead><tr><th>Атака</th><th>Удача</th><th>Действие</th></tr></thead>

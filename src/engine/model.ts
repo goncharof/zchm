@@ -216,6 +216,12 @@ export interface LogEntry {
 export interface GameRules {
   /** ХАУСРУЛ: 18 на к18 — попадание при любой защите; false — по Инструкции (бросок ниже защиты не попадает никогда) */
   topRollHits?: boolean
+  /** ХАУСРУЛ (docs/RULES.md, п. 26): мимо тех, кто напал или стоит на пути, вглубь не пройти, пока бой не выигран;
+   *  false — бегство и поражение дорогу открывают */
+  guardsBar?: boolean
+  /** ХАУСРУЛ (docs/RULES.md, п. 27): полегли все и никто не сбежал — партия гибнет; false — павшие остаются без
+   *  сознания */
+  defeatKills?: boolean
 }
 
 export interface CombatState {
