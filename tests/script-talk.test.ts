@@ -15,6 +15,7 @@ import { RECAP_AFTER_MS } from '../server/gm/script'
 import { enterFlavor, bestiaryLine } from '../server/gm/flavor'
 import { LEAVE, LOOK, ONWARD, REST, RETREAT, ROUTES, SEARCH, SHOP, SMALLTALK, WAIT, YESNO, monsterNamed, placesNamed, stateAnswer } from '../server/gm/talk'
 import { intentKinds, matchChoice } from '../server/gm/match'
+import { fightClauses, fightIntent, like, type FightIntent } from '../server/gm/fight'
 import type { ScriptAction } from '../server/rooms'
 import { blankGame } from '@/game/session'
 import { enablePlans } from './plans-on'
@@ -210,12 +211,15 @@ describe('сценарный ведущий: свободные реплики',
     await g.say('вперёд')
     await g.say('атакуем гнолла')
     expect((await g.room()).state.combat).toBeTruthy()
-    const during = await g.say('бью гнолла мечом')
-    expect(text(during)).toMatch(/^Идёт бой, раунд 1, ход героев — ещё не ходили: Конан, Мерлин, Брат Тук, Бильбо\. Противники: Гнолл\./)
+    // реплика не про бой: чей ход, кто против партии и как ходить словами
+    const during = await g.say('поём боевую песню')
+    expect(text(during)).toMatch(/^Идёт бой, раунд 1, ход героев — ещё не ходили: Конан, Мерлин, Брат Тук, Бильбо\. Противники: Гнолл\. Ходы — словами \(«стреляю в гнолла»/)
     expect(labels(during)).toEqual([])
     // подряд — коротко
-    expect(text(await g.say('колдую'))).toBe('Бой ещё идёт — ходы на экране «Бой».')
-    expect(text(await g.say('осматриваемся'))).toBe('Бой ещё идёт — ходы на экране «Бой».')
+    expect(text(await g.say('осматриваемся'))).toBe('Бой ещё идёт. Раунд 1, дистанция, ход героев — ещё не ходили: Конан, Мерлин, Брат Тук, Бильбо.')
+    // имя противника без слова боя — не удар: никто не сходил
+    expect(text(await g.say('попробуем договориться с гноллом'))).toMatch(/^Бой ещё идёт\./)
+    expect((await g.room()).state.combat!.acted).toEqual([])
     // вопросы и в бою — по делу
     expect(text(await g.say('кто здесь?'))).toBe('В бою против вас: Гнолл (2 ур., защита 11).')
     expect(text(await g.say('как герои?'))).toMatch(/Конан: жизни \d+\/20/)
@@ -456,5 +460,148 @@ describe('сценарный ведущий: вечер 2026-12-11', () => {
     expect((await g.room()).state.combat).toBeTruthy()
     expect(text(await g.say('чей ход?'))).toMatch(/^Идёт бой, раунд 1/)
     expect(text(await g.say('сколько жизней у гнолла?'))).toMatch(/^Сколько жизней у противника, ведущий не говорит/)
+  })
+})
+
+describe('сценарный ведущий: бой словами', () => {
+  /** Стол, у которого уже идёт бой с гноллом на улице Золотого города (§ 40) */
+  async function fight() {
+    const g = await table()
+    await g.call('enterLocation', ['zolotoy-gorod'])
+    await g.say('вперёд')
+    const start = text(await g.say('атакуем гнолла'))
+    expect(start).toContain('Ходы — словами («стреляю в гнолла», «сходимся вплотную», «бью»')
+    return g
+  }
+
+  it('слова боя: что значит реплика, как она делится на ходы, как узнаётся слово в другом падеже', () => {
+    const cases: [string, FightIntent | null][] = [
+      ['бью гнолла', 'attack'], ['стреляю из арбалета', 'attack'], ['Конан рубит', 'attack'], ['бью в плечо', 'attack'], ['бьём дальше', 'attack'],
+      ['колдую магическую стрелу', 'cast'], ['лечу Конана', 'cast'], ['бежим', 'flee'], ['выхожу из боя', 'flee'], ['пропускаю ход', 'skip'],
+      ['сходимся вплотную', 'melee'], ['в ближний бой', 'melee'], ['ход монстров', 'monsters'], ['дальше', 'monsters'],
+      ['заканчиваем ход', 'endTurn'], ['завершаем бой', 'finish'], ['осматриваемся', null], ['выходим из города', null],
+    ]
+    for (const [say, want] of cases) expect(fightIntent(say), say).toBe(want)
+    expect(fightClauses('Конан бьёт гнолла, Мерлин стреляет')).toEqual(['Конан бьёт гнолла', 'Мерлин стреляет'])
+    // часть без своего действия относится к соседней: двое бьют одним ходом, лечат двоих одним заклинанием
+    expect(fightClauses('Конан и Бильбо бьют гнолла')).toEqual(['Конан Бильбо бьют гнолла'])
+    expect(fightClauses('Тук лечит Конана и Мерлина')).toEqual(['Тук лечит Конана Мерлина'])
+    for (const [a, b] of [['стрела', 'стрелу'], ['меч', 'мечом'], ['гнолл', 'гнолла'], ['тук', 'туку'], ['магическая', 'магические']]) expect(like(a, b), `${a} — ${b}`).toBe(true)
+    for (const [a, b] of [['маг', 'магическую'], ['вор', 'ворота'], ['тук', 'тут']]) expect(like(a, b), `${a} — ${b}`).toBe(false)
+  })
+
+  it('весь бой словами: дистанция, вплотную, удары по одному и все разом, ход монстров, трофеи', async () => {
+    const g = await fight()
+    // кубики: всё мимо
+    setRng(() => 0)
+    // на дистанции мечом не достать
+    expect(text(await g.say('бью гнолла мечом'))).toBe('На дистанции можно только стрелять или колдовать: Конан ждёт ближнего боя.\nРаунд 1, дистанция, ход героев — ещё не ходили: Конан, Мерлин, Брат Тук, Бильбо.')
+    // «стреляем» — все, кому есть чем
+    const shots = text(await g.say('стреляем'))
+    expect(shots).toContain('Мерлин атакует Гнолл (дротик): к18 = 1 против защиты 11 — промах.')
+    expect(shots).toContain('Бильбо атакует Гнолл (арбалет): к18 = 1 против защиты 11 — промах.')
+    expect(shots).toContain('На дистанции можно только стрелять или колдовать: Конан, Брат Тук ждут ближнего боя.')
+    expect(shots).toMatch(/ещё не ходили: Конан, Брат Тук\. Стрелять им нечем: «сходимся вплотную» — и в ближний бой\.$/)
+    // вплотную: инициатива за монстрами — они ходят сами, как у живого ведущего
+    const close = text(await g.say('сходимся вплотную'))
+    expect(close).toMatch(/^Инициатива: команда 1, монстры 1 — первыми атакуют монстры\.\nХод монстров\.\nГнолл атакует /)
+    expect(close).toMatch(/Раунд 2, ход героев — ещё не ходили: Конан, Мерлин, Брат Тук, Бильбо\.$/)
+    expect((await g.room()).state.combat).toMatchObject({ phase: 'melee', turn: 'heroes', round: 2 })
+    // два хода одной репликой — один ответ
+    const two = await g.say('Конан бьёт гнолла, Бильбо бьёт')
+    expect(two).toHaveLength(1)
+    expect(text(two)).toMatch(/^Конан атакует Гнолл \(меч короткий\).*\nБильбо атакует Гнолл \(меч короткий\).*\nРаунд 2, ход героев — ещё не ходили: Мерлин, Брат Тук\.$/)
+    // кто сходил, второй раз не ходит
+    expect(text(await g.say('Конан бьёт'))).toMatch(/^Конан уже сходил в этом раунде\./)
+    // двое названных — один ход; сходили все — ход монстров и новый раунд
+    const rest = text(await g.say('Мерлин и Тук бьют'))
+    expect(rest).toMatch(/^Мерлин атакует Гнолл \(кинжал\).*\nБрат Тук атакует Гнолл \(палица\).*\nХод монстров\.\n/)
+    expect(rest).toMatch(/Раунд 3, ход героев — ещё не ходили: Конан, Мерлин, Брат Тук, Бильбо\.$/)
+    expect(text(await g.say('ход монстров'))).toBe('Сейчас ход героев.\nРаунд 3, ход героев — ещё не ходили: Конан, Мерлин, Брат Тук, Бильбо.')
+    // кубики: всё в цель
+    setRng(() => 0.99)
+    expect(text(await g.say('бью орка'))).toMatch(/^Орк: такого противника в бою нет\. Против вас: Гнолл\./)
+    expect(text(await g.say('Конан бьёт гнолла кулаком'))).toContain('Конан атакует Гнолл (голые руки): к18 = 18 против защиты 11 — попадание.')
+    // без глагола — реплика из одних названий
+    expect(text(await g.say('кинжалом!'))).toMatch(/^Мерлин атакует Гнолл \(кинжал\)/)
+    expect(text(await g.say('Мерлин бьёт мечом'))).toMatch(/^Мерлин: такого оружия в руках нет\./)
+    const kill = text(await g.say('бьём'))
+    expect(kill).toContain('Гнолл повержен!')
+    expect(kill).toMatch(/Бой выигран\. На поле боя — трофеи \(1\)\. Скажите «завершаем бой» \(трофеи заберёт ваш герой\) — или завершите его на экране «Бой»\.$/)
+    expect((await g.room()).state.combat?.finished).toBe('victory')
+    // бой решён: удар — напоминание; «завершаем бой» — трофеи герою и итог, как после кнопки на экране боя
+    expect(text(await g.say('бьём'))).toMatch(/^Бой выигран\./)
+    const end = text(await g.say('завершаем бой'))
+    expect(end).toMatch(/^Бой окончен\. Победа!/)
+    expect(end).toContain('Конан забирает трофей')
+    expect((await g.room()).state.combat).toBeNull()
+    expect(text(await g.say('завершаем бой'))).toBe('Боя сейчас нет: закрывать нечего.')
+  })
+
+  it('«бьём и идём дальше»: бой решён ударом и тут же закрыт', async () => {
+    const g = await fight()
+    setRng(() => 0.99)
+    const said = await g.say('стреляем и идём дальше')
+    expect(said).toHaveLength(2)
+    expect(said[0].text).toMatch(/Гнолл повержен!\nБильбо получает \d+ очков опыта\.$/)
+    expect(said[1].text).toMatch(/^Бой окончен\. Победа!/)
+    expect((await g.room()).state.combat).toBeNull()
+  })
+
+  it('заклинания словами: «колдую» без названия, «лечу Конана на 2», «две магические стрелы в гнолла»', async () => {
+    const g = await fight()
+    setRng(() => 0.99)
+    // без названия — ведущий спрашивает, какое
+    expect(text(await g.say('колдую'))).toMatch(/^Какое заклинание\? Мерлин \(мана 3\/3\) знает: Магическая стрела\. Брат Тук \(мана 3\/3\) знает: Лечение\.\n/)
+    // здорового не лечат: мана цела, ход за жрецом
+    expect(text(await g.say('лечу Конана'))).toMatch(/^Конан не нуждается в лечении\.\nРаунд 1, дистанция, ход героев — ещё не ходили: Конан, Мерлин, Брат Тук, Бильбо\./)
+    ;(await g.room()).state.heroes[0].lives = 12
+    expect(text(await g.say('Тук лечит Конана на 2'))).toMatch(/^Брат Тук — «Лечение»: Конан \+2 жизни за 2 маны\./)
+    const healed = (await g.room()).state
+    expect(healed.heroes[0].lives).toBe(14)
+    expect(healed.heroes[2].mana).toBe(1)
+    expect(healed.combat!.acted).toEqual([healed.heroes[2].uid])
+    // название в другом падеже и без слова «колдую»; число стрел — словами
+    const arrows = text(await g.say('две магические стрелы в гнолла'))
+    expect(arrows).toMatch(/^Мерлин произносит «Магическая стрела» \(−2 маны\)\./)
+    expect((await g.room()).state.heroes[1].mana).toBe(1)
+    // сходивший маг второй раз не колдует
+    expect(text(await g.say('колдую магическую стрелу'))).toMatch(/^Мерлин уже сходил в этом раунде\./)
+  })
+
+  it('двое за столом: словами ходят только своими героями и ничьими', async () => {
+    setRng(() => 0)
+    const s = await createGameServer({ port: 0, staticDir: null, world: W, voteMs: 60_000, limits: { chat: fast, cmd: fast, choose: fast, toGm: fast, room: fast } }); servers.push(s)
+    const host = client(s), guest = client(s)
+    const j = await host.c.create('Иван', 'script')
+    await guest.c.join(j.code, 'Пётр')
+    await host.c.call('quickStart', [])
+    await until(() => guest.state?.heroes.length === 4)
+    await host.c.claimHero(host.state.heroes[0].uid)
+    await guest.c.claimHero(guest.state.heroes[1].uid)
+    await until(() => guest.room?.active.length === 2)
+    const room = (await s.store.get(j.code))!
+    room.session().startEncounter([{ monsterId: 'gnoll', count: 2 }])
+    const [konan, merlin, , bilbo] = room.state.heroes
+    const gm = () => host.chat.filter((m) => m.from === 'gm')
+    const say = async (who: typeof host, line: string) => {
+      const from = gm().length
+      await who.c.chat(line, true)
+      await until(() => gm().length > from)
+      await s.gm.idle()
+      return gm().slice(from).map((m) => m.text).join('\n')
+    }
+    // чужим героем не ходят
+    expect(await say(guest, 'Конан пропускает ход')).toMatch(/^Конан: не ваш герой — им ходит его игрок\./)
+    expect(room.state.combat!.acted).toEqual([])
+    // свой герой; одноимённых противников различает номер
+    expect(await say(guest, 'стреляю во второго гнолла')).toMatch(/^Мерлин атакует Гнолл 2 \(дротик\)/)
+    expect(room.state.combat!.acted).toEqual([merlin.uid])
+    // «стреляем» гостя — свои и ничьи: Мерлин уже сходил, стреляет Бильбо, жрецу нечем
+    expect(await say(guest, 'стреляем')).toMatch(/^Бильбо атакует Гнолл \(арбалет\).*\nНа дистанции можно только стрелять или колдовать: Брат Тук ждёт ближнего боя\./)
+    expect(room.state.combat!.acted).toEqual([merlin.uid, bilbo.uid])
+    // хозяин ходит своим
+    expect(await say(host, 'пропускаю')).toMatch(/^Конан пропускает ход\./)
+    expect(room.state.combat!.acted).toEqual([merlin.uid, bilbo.uid, konan.uid])
   })
 })

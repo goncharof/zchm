@@ -241,7 +241,7 @@ describe('сценарный ведущий', () => {
     expect(lastGm(g.chat).text).toContain(`Зомби — по Бестиарию: «${z.description.split(/(?<=[.!?…])\s+/)[0]}»`)
     // «идём дальше» той же репликой: бой только что объявлен — ведущий не повторяет «идёт бой» и никуда не ведёт
     await wait(150)
-    expect(lastGm(g.chat).text).toContain('Сражайтесь на экране боя')
+    expect(lastGm(g.chat).text).toContain('Ходы — словами')
     // после боя «идём дальше» — список непройденных
     await winFight(g)
     await g.c.chat('идём дальше', true)

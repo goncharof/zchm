@@ -19,7 +19,8 @@ import type { ChatChoice, ChatMessage } from '@/net/protocol'
 import type { Room, ScriptAction } from '../rooms'
 import type { GmContext, GmEvent } from './types'
 import type { NarrateRequest, Narrator } from './narrator'
-import { travelEvent } from './events'
+import { combatEndEvent, travelEvent } from './events'
+import { fightByWords, fightClauses, fightIntent, fightStatus, fightTail, finishedLine, finishWords } from './fight'
 import { bestiaryLine, enterFlavor, fightFlavor } from './flavor'
 import { ENTER, HEAL, HELLO, HELP, HELP_TEXT, LEAVE, LOOK, LOOK_QUESTION, ONWARD, REST, REST_TERMS, RETREAT, ROUTES, SEARCH, SHOP, SMALLTALK, TRAVEL, WAIT, YESNO, cellsWord, mapReply, placesMentioned, placesNamed, sameStem, servicesReply, stateAnswer, stems, vitalsReply, type PlaceMatch, type SceneView } from './talk'
 import { clauses, GENERIC, intentKinds, matchChoice, QUESTION, QUESTION_WORDS, ranges, roomNumber, TAKE, WAY_WORDS, wayTarget, WHERE } from './match'
@@ -31,6 +32,9 @@ export { bottleSales, luckPenalty, type LuckPenalty } from './offers'
 export { clauses, matchChoice, ranges, roomNumber } from './match'
 
 export const SCRIPT_AUTHOR = 'Ведущий · сценарий'
+
+/** Как ходить в бою — при его начале и когда реплика в бою не про бой */
+const FIGHT_HINT = 'Ходы — словами («стреляю в гнолла», «сходимся вплотную», «бью», «колдую магическую стрелу», «лечу Конана», «бежим») или на экране «Бой».'
 
 /** Через сколько тишины в чате ведущий встречает вернувшихся напоминанием, на чём остановились */
 export const RECAP_AFTER_MS = 3 * 3_600_000
@@ -222,27 +226,8 @@ export class ScriptedGm {
     for (const ev of events) {
       if (ev.type === 'travel') this.onTravel(room, ev)
       else if (ev.type === 'enter') this.onEnter(room)
-      else if (ev.type === 'combatEnd') {
-        // бой начат не кнопкой ведущего (экран боя) — итог относится к параграфу, где стоит партия, и открывает исходы корня
-        const here = room.script.locationId && room.script.n != null ? { loc: room.script.locationId, n: room.script.n } : undefined
-        const f: { loc: string; n: number; id?: string } | undefined = room.script.fight ?? here
-        delete room.script.fight
-        const tree = f ? treeAt(f.loc, f.n) : undefined
-        const what = ev.outcome === 'victory' ? 'won' : ev.outcome === 'fled' ? 'fled' : 'lost'
-        let shownNodes: BookNode[] = []
-        if (f && tree && ev.outcome) {
-          const at = `${f.loc}:${f.n}:${f.id ?? tree.id}`
-          // итог боя с кнопки этапа отметила сессия (endCombat); бой с экрана боя отмечается здесь
-          if (f.id === undefined) room.session().bookMark(at, what)
-          shownNodes = revealedBy(tree, `${f.loc}:${f.n}`, room.state.claimed ?? [], `${at}:${what}`)
-        }
-        const mood = ev.outcome ? this.mood(room, fightFlavor(ev.outcome, room.state.day + (f?.n ?? 0), room.script.lastFlavor)) : ''
-        const msg = f && shownNodes.length ? this.sayNodes(room, f.loc, f.n, [ev.text], shownNodes) : this.say(room, `${ev.text} Продолжайте: выберите вариант выше или назовите номер следующего помещения.`)
-        if (ev.outcome) {
-          const locName = f ? idx.locationById.get(f.loc)?.name ?? f.loc : ''
-          this.narrateInto(room, msg, { place: f ? `${locName}, помещение ${f.n}` : 'место боя', event: ev.outcome, scene: shownNodes.map(nodeSay).join(' ') || ev.text }, mood)
-        }
-      } else if (ev.type === 'spell' && ev.spell) {
+      else if (ev.type === 'combatEnd') this.onCombatEnd(room, ev)
+      else if (ev.type === 'spell' && ev.spell) {
         const r = spellReply(room, ev.spell)
         this.say(room, r.text, r.offers ?? [])
       } else if (ev.type === 'pass') {
@@ -257,6 +242,47 @@ export class ScriptedGm {
     if (unmatched.length) this.tableDecision(room, unmatched)
     this.remind(room)
     // этапы, открытые событием (исход боя), могли изменить состояние: последствия, спутник
+    this.ctx.stateChanged(room)
+  }
+
+  /** Бой закрыт: его исход открывает этапы книги */
+  private onCombatEnd(room: Room, ev: GmEvent): void {
+    // бой начат не кнопкой ведущего (экран боя) — итог относится к параграфу, где стоит партия, и открывает исходы корня
+    const here = room.script.locationId && room.script.n != null ? { loc: room.script.locationId, n: room.script.n } : undefined
+    const f: { loc: string; n: number; id?: string } | undefined = room.script.fight ?? here
+    delete room.script.fight
+    const tree = f ? treeAt(f.loc, f.n) : undefined
+    const what = ev.outcome === 'victory' ? 'won' : ev.outcome === 'fled' ? 'fled' : 'lost'
+    let shownNodes: BookNode[] = []
+    if (f && tree && ev.outcome) {
+      const at = `${f.loc}:${f.n}:${f.id ?? tree.id}`
+      // итог боя с кнопки этапа отметила сессия (endCombat); бой с экрана боя отмечается здесь
+      if (f.id === undefined) room.session().bookMark(at, what)
+      shownNodes = revealedBy(tree, `${f.loc}:${f.n}`, room.state.claimed ?? [], `${at}:${what}`)
+    }
+    const mood = ev.outcome ? this.mood(room, fightFlavor(ev.outcome, room.state.day + (f?.n ?? 0), room.script.lastFlavor)) : ''
+    const msg = f && shownNodes.length ? this.sayNodes(room, f.loc, f.n, [ev.text], shownNodes) : this.say(room, `${ev.text} Продолжайте: выберите вариант выше или назовите номер следующего помещения.`)
+    if (ev.outcome) {
+      const locName = f ? idx.locationById.get(f.loc)?.name ?? f.loc : ''
+      this.narrateInto(room, msg, { place: f ? `${locName}, помещение ${f.n}` : 'место боя', event: ev.outcome, scene: shownNodes.map(nodeSay).join(' ') || ev.text }, mood)
+    }
+  }
+
+  /** Оконченный бой закрывают словами («завершаем бой», «идём дальше»): трофеи забирает герой говорящего, дальше — как
+   *  после кнопки «Завершить бой» на экране боя */
+  private finishFight(room: Room, playerId?: string): void {
+    const s = room.session()
+    const c = room.state.combat!
+    const taker = this.actor(room, playerId)
+    try {
+      if (c.finished === 'victory' && taker) for (const it of [...(c.loot ?? [])]) s.takeLoot(taker.uid, it.uid)
+      s.endCombat()
+    } catch (e) {
+      if (!(e instanceof GameError) && !(e instanceof Error && e.name === 'GameError')) throw e
+      this.say(room, (e as Error).message)
+      return
+    }
+    this.onCombatEnd(room, combatEndEvent(room.state))
     this.ctx.stateChanged(room)
   }
 
@@ -325,13 +351,13 @@ export class ScriptedGm {
     return { foes: f.visible.map((x) => ({ id: x.id, count: x.count })), npcs: f.npcs.map((id) => idx.monsterById.get(id)?.name ?? id), fighting: false }
   }
 
-  /** Идёт бой: ходы делаются на экране боя, реплика о них ничего не меняет */
+  /** Идёт бой, а реплика не про него: чей ход, кто против партии и как ходить словами */
   private fightReply(room: Room): string {
     const c = room.state.combat!
     const foes = c.monsters.filter((m) => !m.dead && !m.fled).map((m) => m.name)
     const waiting = room.state.heroes.filter((h) => isConscious(h) && !c.acted.includes(h.uid) && !c.escaped.includes(h.uid)).map((h) => h.name)
     const turn = c.turn === 'heroes' ? `ход героев${waiting.length ? ` — ещё не ходили: ${waiting.join(', ')}` : ''}` : 'ход монстров'
-    return `Идёт бой, раунд ${c.round}, ${turn}. Противники: ${foes.join(', ') || '—'}. Удары, заклинания и бегство — на экране «Бой»; здесь я отвечу на вопросы («кто здесь», «как герои»).`
+    return `Идёт бой, раунд ${c.round}, ${turn}. Противники: ${foes.join(', ') || '—'}. ${FIGHT_HINT}`
   }
 
   /** Приветствие и помощь: что умеет ведущий и где сейчас партия */
@@ -360,33 +386,56 @@ export class ScriptedGm {
     // в режиме «когда все готовы» реплики приходят ведущему, когда готовы все: ход уже согласован командой
     const agreed = room.turnMode === 'ready'
     const wasFighting = this.fighting(room)
-    for (const clause of clauses(text)) {
+    // ходы боя из одной реплики («Конан бьёт гнолла, Мерлин стреляет») — одним ответом: в конце — чей теперь ход
+    const told: string[] = []
+    const tell = (tail = true) => { if (told.length) { this.say(room, [...told.splice(0), ...(tail ? [fightTail(room)] : [])].join('\n')); this.ctx.stateChanged(room) } }
+    // в бою реплика делится по ходам: «Конан и Бильбо бьют гнолла» — один ход двоих, а не два действия
+    for (const clause of wasFighting ? fightClauses(text) : clauses(text)) {
       // «Ладно», «ну», «привет» перед делом — междометия без действия
       if (!stems(clause).length || (HELLO.test(clause) && stems(clause.replace(HELLO, '')).length <= 1)) continue
-      // идёт бой: ходы — на экране боя (номер своего помещения по-прежнему перечитывает сцену). Одного ответа на все
-      // реплики хода достаточно; бой, начатый этой же репликой («деремся и идём дальше»), уже объявлен — остальное потом
+      // идёт бой: ход, названный словами, выполняется теми же командами, что и кнопки экрана «Бой» (server/gm/fight.ts);
+      // номер своего помещения по-прежнему перечитывает сцену
       const own = roomNumber(clause)
       if (this.fighting(room) && !(own !== null && own === room.state.room)) {
-        if (wasFighting && !this.fightSaid) {
-          // подряд — коротко: всё сказано реплику назад
+        this.understood(room)
+        // бой, начатый этой же репликой («деремся и идём дальше»), уже объявлен — остальное потом
+        if (!wasFighting) return
+        const done = fightByWords(room, clause, t.playerId)
+        if (done) { told.push(...done); this.fightSaid = true; continue }
+        // реплика не про бой — одного ответа на ход достаточно; подряд — коротко: всё сказано реплику назад
+        if (!this.fightSaid) {
           const again = /^(?:Идёт бой|Бой ещё идёт)/.test([...room.chat].reverse().find((m) => m.from === 'gm')?.text ?? '')
-          this.say(room, again ? 'Бой ещё идёт — ходы на экране «Бой».' : this.fightReply(room))
+          this.say(room, again ? `Бой ещё идёт. ${fightStatus(room)}` : this.fightReply(room))
           this.fightSaid = true
         }
-        this.understood(room)
-        return
+        continue
       }
+      // «бьём и идём дальше»: бой решён ударом и тут же закрыт — подсказка «скажите „завершаем бой“» не нужна
+      tell(!this.closesFight(room, clause))
       if (this.handleClause(room, clause, t.playerId, agreed)) this.understood(room)
       else unmatched.push({ author: t.author, text: clause })
     }
+    tell()
   }
   /** в этом ходе ведущий уже сказал, что идёт бой */
   private fightSaid = false
+
+  /** Бой решён, но не закрыт (итог и трофеи ждут на экране боя), а реплика его закрывает: «завершаем бой», «идём дальше» */
+  private closesFight(room: Room, clause: string): boolean {
+    return !!room.state.combat?.finished && (finishWords(clause) || ONWARD.test(clause))
+  }
 
   /** Одно действие реплики. Порядок — от точного к общему: номер и названное направление; вариант книги; выход из
    *  локации и путь по карте; отдых, лавка, лечение; «осмотреться»; выходы и «решение стола» по словам; «идём дальше» */
   private handleClause(room: Room, clause: string, playerId: string | undefined, agreed: boolean): boolean {
     const s = room.state
+    if (this.closesFight(room, clause)) { this.finishFight(room, playerId); return true }
+    // а удар по уже решённому бою — напоминание, чем он кончился
+    if (s.combat?.finished && ['attack', 'flee', 'skip', 'melee', 'endTurn', 'monsters'].includes(fightIntent(clause) ?? '')) {
+      if (!this.fightSaid) this.say(room, finishedLine(s.combat))
+      this.fightSaid = true
+      return true
+    }
     const num = roomNumber(clause)
     // «идём направо», «в дверь налево» — выход по плану локации; без названного направления — после вариантов книги
     const way = num === null && s.locationId ? wayTarget(exitsView(room), clause) : null
@@ -424,6 +473,7 @@ export class ScriptedGm {
     if (ONWARD.test(clause) || RETREAT.test(clause)) { this.act(room, playerId, { t: 'next' }); return true }
     // «деремся», «берём» — а книга здесь не предлагает ни боя, ни находки: так и сказать, без кубиков
     const kinds = intentKinds(clause)
+    if (!s.combat && finishWords(clause) && kinds.has('fight')) { this.say(room, 'Боя сейчас нет: закрывать нечего.'); return true }
     if (kinds.has('fight')) { this.say(room, this.sceneView(room)?.foes.length ? 'Бой начинается кнопкой «Бой» под сценой.' : 'Драться здесь не с кем: противников не видно.'); return true }
     if (TAKE.test(clause.toLowerCase().replace(/ё/g, 'е'))) { this.say(room, 'Взять здесь нечего: книга ничего не предлагает.'); return true }
     return false
@@ -585,7 +635,7 @@ export class ScriptedGm {
       const node = room.world?.nodes.find((x) => x.id === s.worldNodeId)
       lines.push(`Партия на карте: ${node?.name ?? '—'}, день ${s.day}.${s.pendingRoad.length ? ` Встречи в пути: ${s.pendingRoad.map((x) => `§ ${x}`).join(', ')}.` : ' Войдите в локацию или выберите путь на карте.'}`)
     }
-    if (s.combat && !s.combat.finished) lines.push('Идёт бой — на экране боя.')
+    if (s.combat && !s.combat.finished) lines.push(`Идёт бой. ${fightStatus(room)}`)
     lines.push(...this.reminders(room))
     return lines.join('\n')
   }
@@ -863,7 +913,7 @@ export class ScriptedGm {
         const met = new Set(room.script.met ?? [])
         const lore = a.specs.filter((x) => !met.has(x.monsterId)).map((x) => bestiaryLine(x.monsterId)).filter((x): x is string => !!x).slice(0, 2)
         room.script = { ...room.script, met: [...new Set([...met, ...a.specs.map((x) => x.monsterId)])] }
-        this.say(room, [`${a.ambush ? 'Нападение! ' : 'Бой! '}Противники: ${foes.join(', ')}. Сражайтесь на экране боя.`, ...lore].join('\n\n'))
+        this.say(room, [`${a.ambush ? 'Нападение! ' : 'Бой! '}Противники: ${foes.join(', ')}. ${FIGHT_HINT}`, ...lore].join('\n\n'))
         return
       }
       case 'coins': {

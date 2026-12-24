@@ -18,7 +18,7 @@ import { VOTE_MS, castVote, clearVotes, resolveVote as resolveVoteWith, voteComp
 
 import { GmDirector } from './gm/ai'
 import type { GmContext, GmDriver, GmEvent, GmFactory, GmInput } from './gm/types'
-import { travelEvent } from './gm/events'
+import { combatEndEvent, travelEvent } from './gm/events'
 export type { GmContext, GmDriver, GmEvent, GmFactory, GmInput }
 
 export interface ServerOptions {
@@ -78,14 +78,7 @@ export function gmEventFor(name: CommandName, room: Room, before: GameState, arg
   if (name === 'enterLocation' && s.locationId && s.locationId !== before.locationId) {
     return { type: 'enter', text: `Партия входит в локацию «${s.locationId}».` }
   }
-  if (name === 'endCombat') {
-    const log = [...s.log].reverse()
-    const last = log.find((e) => /Победа!|Команда отступила|Поражение/.test(e.text))
-    const start = log.findIndex((e) => e.text.startsWith('Бой начинается'))
-    const loot = log.slice(0, start < 0 ? 30 : start).filter((e) => /забирает трофей|подбирает:/.test(e.text)).reverse()
-    const outcome = last?.text.startsWith('Победа!') ? 'victory' : last?.text.startsWith('Команда отступила') ? 'fled' : 'defeat'
-    return { type: 'combatEnd', outcome, text: [`Бой окончен. ${last?.text ?? ''}`.trim(), ...loot.map((e) => e.text)].join(' ') }
-  }
+  if (name === 'endCombat') return combatEndEvent(s)
   if (name === 'restAll') return { type: 'rest', text: `Партия отдыхает в трактире. День ${s.day}.` }
   return null
 }
