@@ -116,7 +116,7 @@ a 2020 fan digitisation that the game's author allowed to be distributed freely.
 - **Stack:** Vue 3, TypeScript, Pinia, Vite; Node.js with socket.io for rooms; Postgres or files for storage.
   The game logic is one module shared by the browser and the server. Game data is generated from the scanned
   box by Python scripts in `tools/`.
-- **Checks:** 457 Vitest tests (engine, book markup, real sockets, a fuzz test of combat against the whole
+- **Checks:** 465 Vitest tests (engine, book markup, real sockets, a fuzz test of combat against the whole
   bestiary), a bot that walks every path of every paragraph, and Playwright walkthroughs on desktop and phone sizes.
 
 ```bash
