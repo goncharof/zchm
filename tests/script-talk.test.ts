@@ -480,6 +480,7 @@ describe('сценарный ведущий: бой словами', () => {
       ['колдую магическую стрелу', 'cast'], ['лечу Конана', 'cast'], ['бежим', 'flee'], ['выхожу из боя', 'flee'], ['пропускаю ход', 'skip'],
       ['сходимся вплотную', 'melee'], ['в ближний бой', 'melee'], ['ход монстров', 'monsters'], ['дальше', 'monsters'],
       ['заканчиваем ход', 'endTurn'], ['завершаем бой', 'finish'], ['осматриваемся', null], ['выходим из города', null],
+      ['пью бутылку', 'drink'], ['Конан выпивает зелье', 'drink'], ['выпей вторую бутылку', 'drink'], ['читаю свиток', 'cast'], ['пьяный гнолл', null],
     ]
     for (const [say, want] of cases) expect(fightIntent(say), say).toBe(want)
     expect(fightClauses('Конан бьёт гнолла, Мерлин стреляет')).toEqual(['Конан бьёт гнолла', 'Мерлин стреляет'])
@@ -567,6 +568,61 @@ describe('сценарный ведущий: бой словами', () => {
     expect((await g.room()).state.heroes[1].mana).toBe(1)
     // сходивший маг второй раз не колдует
     expect(text(await g.say('колдую магическую стрелу'))).toMatch(/^Мерлин уже сходил в этом раунде\./)
+  })
+
+  it('бутылки и свитки словами: «пью бутылку», «пью вторую», «читаю свиток», «колдую засыпание» по свитку', async () => {
+    const g = await fight()
+    setRng(() => 0.99)
+    const room = await g.room()
+    const s = room.session()
+    const hero = (i: number) => room.state.heroes[i]
+    const todo = 'ещё не ходили: Конан, Мерлин, Брат Тук, Бильбо.'
+    expect(text(await g.say('пью бутылку'))).toMatch(/^Бутылок у ваших героев, которые могут пить, нет\./)
+    // единственная бутылка; питьё — не действие раунда: герой после него ещё не ходил
+    hero(0).lives = 10
+    s.giveItem(hero(0).uid, 'bottle', '5', 1, true)
+    const drunk = text(await g.say('Конан пьёт бутылку'))
+    expect(drunk).toMatch(/^Конан пьёт из бутылки \(5\)\. /)
+    expect(drunk).toContain(todo)
+    expect(hero(0).lives).toBe(16)
+    expect(hero(0).inventory.some((e) => e.kind === 'bottle')).toBe(false)
+    expect(text(await g.say('Мерлин пьёт'))).toMatch(/^Мерлин: бутылок нет\./)
+    // разные бутылки — ведущий спрашивает, какую: по списку («вторую») или по этикетке («бутылку 4»)
+    s.giveItem(hero(0).uid, 'bottle', '4', 1, true)
+    s.giveItem(hero(0).uid, 'bottle', '6', 1, true)
+    s.giveItem(hero(0).uid, 'bottle', '2', 1, false)
+    expect(text(await g.say('пью бутылку'))).toMatch(/^Какую бутылку\? У героя Конан: 1\) Бутылка \(4\): \+1к3 жизней; 2\) Бутылка \(6\): восстанавливает все жизни; 3\) Бутылка без этикетки\. Скажите «пью вторую»\./)
+    expect(text(await g.say('пью вторую'))).toMatch(/^Конан пьёт из бутылки \(6\)\. /)
+    expect(hero(0).lives).toBe(hero(0).maxLives)
+    expect(text(await g.say('выпиваю бутылку 4'))).toMatch(/^Конан пьёт из бутылки \(4\)\. /)
+    expect(hero(0).inventory.filter((e) => e.kind === 'bottle')).toHaveLength(1)
+    expect(room.state.combat!.acted).toEqual([])
+
+    // свиток: воину он просто пергамент — ход не потрачен
+    s.giveItem(hero(0).uid, 'scroll', 'mage-tma', 1)
+    expect(text(await g.say('Конан читает свиток'))).toMatch(/^Конан: Воин не владеет магией — для него свиток просто пергамент\./)
+    expect(text(await g.say('Бильбо читает свиток'))).toMatch(/^Бильбо: свитков в мешке нет\./)
+    // единственный свиток жреца: маны не стоит, свиток сгорает, ход потрачен
+    s.giveItem(hero(2).uid, 'scroll', 'priest-hrustalnyy-schit', 1)
+    const shield = text(await g.say('Тук читает свиток'))
+    expect(shield).toMatch(/^Брат Тук произносит «Хрустальный щит»\./)
+    expect(shield).toContain('Свиток рассыпается в холодном белом огне.')
+    expect(hero(2).mana).toBe(3)
+    expect(hero(2).inventory.some((e) => e.kind === 'scroll')).toBe(false)
+    expect(room.state.combat!.acted).toEqual([hero(2).uid])
+    // два разных свитка — какой; заклинание, названное целиком, читается по свитку и без слова «свиток»
+    s.giveItem(hero(1).uid, 'scroll', 'mage-zasypanie', 1)
+    s.giveItem(hero(1).uid, 'scroll', 'mage-ognennye-pchely', 1)
+    expect(text(await g.say('читаю свиток'))).toMatch(/^Какой свиток\? У героя Мерлин: Засыпание, Огненные пчелы\./)
+    const sleep = text(await g.say('колдую засыпание на гнолла'))
+    expect(sleep).toMatch(/^Мерлин произносит «Засыпание»\./)
+    expect(sleep).toContain('Свиток рассыпается в холодном белом огне.')
+    expect(hero(1).mana).toBe(3)
+    expect(hero(1).inventory.filter((e) => e.kind === 'scroll').map((e) => e.ref)).toEqual(['mage-ognennye-pchely'])
+    // а заклинание из книги по-прежнему берётся из книги: свиток цел
+    s.giveItem(hero(1).uid, 'scroll', 'mage-magicheskaya-strela', 1)
+    expect(text(await g.say('колдую магическую стрелу'))).toMatch(/^Мерлин уже сходил в этом раунде\./)
+    expect(hero(1).inventory.filter((e) => e.kind === 'scroll')).toHaveLength(2)
   })
 
   it('двое за столом: словами ходят только своими героями и ничьими', async () => {

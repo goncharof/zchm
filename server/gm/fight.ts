@@ -1,6 +1,6 @@
 /**
  * Бой словами у сценарного ведущего: «бью гнолла», «стреляю из арбалета», «колдую магическую стрелу», «лечу Конана»,
- * «бежим», «сходимся вплотную», «ход монстров». Реплика разбирается на то, кто ходит (названный герой или следующий, кто
+ * «читаю свиток», «пью бутылку», «бежим», «сходимся вплотную», «ход монстров». Реплика разбирается на то, кто ходит (названный герой или следующий, кто
  * ещё не ходил; «бьём» — все герои игрока), чем (названное оружие или подходящее фазе боя) и в кого (названный противник
  * или первый живой). Ход выполняют те же команды партии, что и кнопки экрана «Бой»; ответ ведущего — записи журнала
  * боя, как их пишет движок. Чужим героем игрок не ходит — как и на экране (server/permissions.ts, роль owner).
@@ -8,9 +8,10 @@
 import { idx } from '@/data'
 import type { Spell } from '@/types'
 import type { CombatState, EquipSlot, Hero, MonsterInstance } from '@/engine/model'
-import { heroWeapons, isActive, type HandWeapon } from '@/engine/character'
+import { heroWeapons, isActive, isConscious, type HandWeapon } from '@/engine/character'
 import { aliveMonsters } from '@/engine/combat'
-import { needsEntryTarget, needsHeroTarget, needsMonsterForm, needsMonsterTarget, needsParam } from '@/engine/spells'
+import { entryName } from '@/engine/inventory'
+import { needsEntryTarget, needsHeroTarget, needsMonsterForm, needsMonsterTarget, needsParam, scrollProblem } from '@/engine/spells'
 import { GameError } from '@/game/session'
 import type { Room } from '../rooms'
 import { FIGHT_WORDS, clauses } from './match'
@@ -30,6 +31,9 @@ const MONSTERS = new RegExp(`ход\\s+(?:монстр|враг|противни
 const FLEE = new RegExp(`${RETREAT.source}|${B}(?:бегу|бегут|бежит|бежать|убегу|убежать|удира\\S*|уд[ие]рем|спаса(?:юсь|емся|ется|йся|йтесь)|отступлю|отступи\\S*|отхо(?:жу|дим|дит)|уношу ноги)${E}|из\\s+боя`)
 const SKIP = new RegExp(`${WAIT.source}|${B}(?:пропуска\\S*|пропущу|пропустим|пропустит|пас|пасую|пасуем)${E}|ничего\\s+не\\s+дела`)
 const CAST = new RegExp(`колду|касту|заклин|заклят|произно|${B}чита\\S*\\s+(?:закл|свит)|${B}(?:молюсь|молимся|молится|магию|магией)${E}`)
+/** «Пью бутылку», «выпей зелье»: питьё хода не занимает — как кнопка «Выпить» в листе героя */
+const DRINK = new RegExp(`${B}(?:пью|пьет|пьем|пьют|пей|пейте|пить|выпью|выпьет|выпьем|выпьют|выпей|выпейте|выпить|выпива\\S*|отпива\\S*|отпей|отопь\\S*|глота\\S*|глотн\\S*|хлебн\\S*|отхлебн\\S*)${E}`)
+const SCROLL = /свит/
 /** «Лечу Конана», «исцеляю» — лечащее заклинание («плечо» — не лечение) */
 const HEAL_WORDS = new RegExp(`${B}(?:леч|вылеч|подлеч|полеч|залеч|излеч|исцел)`)
 const SHOOT = new RegExp(`${B}(?:стреля\\S*|стрельн\\S*|выстрел\\S*|пальн\\S*|мета(?:ю|ем|ет|ют|й|йте)|метн\\S*|кида(?:ю|ем|ет|ют|й|йте)|кин(?:у|ем|ет|ут|ь|ьте)|броса(?:ю|ем|ет|ют|й|йте)|брошу|бросим|бросит|швыря\\S*|швырн\\S*)${E}`)
@@ -38,7 +42,7 @@ const UNARMED = new RegExp(`кулак|голыми|${B}(?:руками|ного
 const ALL = new RegExp(`${B}(?:все|всеми|всем|вместе|разом|каждый|остальные|партия|партией|отряд|отрядом|команда)${E}`)
 const SELF = new RegExp(`${B}(?:себя|себе|сам|сама|меня|мне)${E}`)
 
-export type FightIntent = 'finish' | 'melee' | 'endTurn' | 'flee' | 'skip' | 'cast' | 'attack' | 'monsters'
+export type FightIntent = 'finish' | 'melee' | 'endTurn' | 'flee' | 'skip' | 'drink' | 'cast' | 'attack' | 'monsters'
 
 /** Что реплика значит в бою — по словам; заклинание, оружие или противник, названные без глагола, — в fightByWords */
 export function fightIntent(text: string): FightIntent | null {
@@ -48,6 +52,7 @@ export function fightIntent(text: string): FightIntent | null {
   if (END_TURN.test(low)) return 'endTurn'
   if (FLEE.test(low)) return 'flee'
   if (SKIP.test(low)) return 'skip'
+  if (DRINK.test(low)) return 'drink'
   if (CAST.test(low) || HEAL_WORDS.test(low)) return 'cast'
   if (ATTACK.test(low) || SHOOT.test(low)) return 'attack'
   // «дальше», «продолжаем» — слабые слова: «бьём дальше» — удар, а не ход монстров
@@ -190,7 +195,7 @@ function pickWeapon(h: Hero, c: CombatState, ts: string[], low: string, wanted: 
   return { slot: (melee.find((x) => x.slot === 'spell') ?? melee[0])?.slot ?? 'unarmed' }
 }
 
-interface SpellPick { hero: Hero; spell: Spell; score: number }
+interface SpellPick { hero: Hero; spell: Spell; score: number; /** заклинание читают по свитку из мешка героя */ scrollUid?: string }
 /** Заклинания из книг героев, названные в реплике: все слова названия («магическая стрела»); со словом колдовства —
  *  хватит и одного («колдую стрелу»); «лечу» — лечащее */
 function spellsNamed(low: string, ts: string[], heroes: Hero[], verb: boolean): SpellPick[] {
@@ -202,6 +207,21 @@ function spellsNamed(low: string, ts: string[], heroes: Hero[], verb: boolean): 
     const hit = ns.filter((n) => has(ts, n)).length
     const score = ns.length && hit === ns.length ? 100 + hit : heal && spell.effect.type === 'heal' ? 50 : verb ? hit : 0
     if (score > 0) out.push({ hero, spell, score })
+  }
+  return out
+}
+
+/** Свитки в мешках героев: названные целиком («огненный шар») — всегда; со словом «свиток» — любой, а названный хоть
+ *  одним словом — первее («читаю свиток шара») */
+function scrollsNamed(ts: string[], heroes: Hero[], wanted: boolean): SpellPick[] {
+  const out: SpellPick[] = []
+  for (const hero of heroes) for (const e of hero.inventory) {
+    if (e.kind !== 'scroll' || e.identified === false) continue
+    const spell = idx.spell(e.ref)
+    const ns = nameWords(spell.name)
+    const hit = ns.filter((n) => has(ts, n)).length
+    const score = ns.length && hit === ns.length ? 100 + hit : wanted ? 1 + hit : 0
+    if (score > 0) out.push({ hero, spell, score, scrollUid: e.uid })
   }
   return out
 }
@@ -250,7 +270,8 @@ export function fightByWords(room: Room, text: string, playerId?: string): strin
   const mine = heroes.filter(may)
 
   // слова героев, их оружия и заклинаний
-  const known = heroes.flatMap((h) => [...heroWords(h), ...heroWeapons(h, idx).flatMap((w) => nameWords(w.name)), ...h.spellbook.flatMap((id) => nameWords(idx.spell(id).name))])
+  const scrollSpells = (h: Hero) => h.inventory.filter((e) => e.kind === 'scroll' && e.identified !== false).map((e) => idx.spell(e.ref).name)
+  const known = heroes.flatMap((h) => [...heroWords(h), ...heroWeapons(h, idx).flatMap((w) => nameWords(w.name)), ...h.spellbook.flatMap((id) => nameWords(idx.spell(id).name)), ...scrollSpells(h).flatMap(nameWords)])
   let intent = fightIntent(text)
   // без глагола ход ясен, только когда реплика — одни названия: «магическая стрела в гнолла», «мечом!», «гнолла 2»
   // («попробуем договориться с гноллом» — не удар)
@@ -300,6 +321,31 @@ export function fightByWords(room: Room, text: string, playerId?: string): strin
     return lines
   }
 
+  if (intent === 'drink') {
+    // питьё — не действие раунда: пить можно и в ход монстров, и уже сходившему герою
+    const foreign = named.filter((h) => !may(h))
+    if (foreign.length) lines.push(`${foreign.map((h) => h.name).join(', ')}: не ваш герой — им ходит его игрок.`)
+    const asked = named.filter(may)
+    if (named.length && !asked.length) return lines
+    const bottles = (h: Hero) => h.inventory.filter((e) => e.kind === 'bottle')
+    const hero = (asked.length ? asked : mine).find((h) => isConscious(h) && bottles(h).length)
+    if (!hero) {
+      lines.push(asked.length ? `${asked.map((h) => h.name).join(', ')}: ${asked.some((h) => bottles(h).length) ? 'пить не может' : 'бутылок нет'}.` : 'Бутылок у ваших героев, которые могут пить, нет.')
+      return lines
+    }
+    // одинаковые с виду бутылки — одна строка: какую из них пить, игрок знать не может
+    const kinds = [...new Map(bottles(hero).map((e) => [entryName(e, idx), e])).entries()]
+    const n = ordinal(low)
+    // «бутылку 5» — сначала бутылка с этой этикеткой, затем номер по списку
+    const pick = kinds.length === 1 ? kinds[0] : n ? kinds.find(([, e]) => e.identified && e.ref === String(n)) ?? kinds[n - 1] : undefined
+    if (!pick) {
+      lines.push(`Какую бутылку? У героя ${hero.name}: ${kinds.map(([name], i) => `${i + 1}) ${name}`).join('; ')}. Скажите «пью вторую».`)
+      return lines
+    }
+    run(() => s.drink(hero.uid, pick[1].uid))
+    return lines
+  }
+
   // ход героя: монстры ещё не сходили — сначала они
   monsters()
   if (c.finished) return lines
@@ -320,11 +366,20 @@ export function fightByWords(room: Room, text: string, playerId?: string): strin
 
   if (intent === 'cast') {
     const verb = CAST.test(low)
-    const picks = spellsNamed(low, ts, mine, verb)
-    // чьё заклинание: названного героя, затем того, кто ещё не ходил; из его заклинаний — названное точнее
-    const rank = (p: SpellPick) => (named.includes(p.hero) ? 2 : 0) + (pending(p.hero) ? 1 : 0)
-    picks.sort((a, b) => rank(b) - rank(a) || b.score - a.score)
+    // «читаю свиток» — только свитки; иначе книга заклинаний, а свиток — когда заклинание названо целиком
+    const byScroll = SCROLL.test(low)
+    const picks = [...(byScroll ? [] : spellsNamed(low, ts, mine, verb)), ...scrollsNamed(ts, byName ? named.filter(may) : mine, byScroll)]
+    // чьё заклинание: названного героя, затем того, кто ещё не ходил и может прочесть свиток; из его заклинаний —
+    // названное точнее, а при равенстве — из книги (свиток пригодится потом)
+    const unread = (p: SpellPick) => !!p.scrollUid && !!scrollProblem(p.hero, p.spell, idx)
+    const rank = (p: SpellPick) => (named.includes(p.hero) ? 4 : 0) + (pending(p.hero) ? 2 : 0) + (unread(p) ? 0 : 1)
+    picks.sort((a, b) => rank(b) - rank(a) || b.score - a.score || Number(!!a.scrollUid) - Number(!!b.scrollUid))
     const top = picks[0]
+    if (!top && byScroll) {
+      const asked = named.filter(may)
+      lines.push(asked.length ? `${asked.map((h) => h.name).join(', ')}: свитков в мешке нет.` : 'Свитков у ваших героев нет.')
+      return lines
+    }
     if (!top) {
       const casters = (byName ? named.filter(may) : waiting).filter((h) => h.spellbook.length)
       lines.push(casters.length
@@ -332,9 +387,12 @@ export function fightByWords(room: Room, text: string, playerId?: string): strin
         : HEAL_WORDS.test(low) && !verb ? 'Лечить некому: лечащих заклинаний у ваших героев, которые ещё не ходили, нет.' : 'Колдовать некому: заклинаний у ваших героев, которые ещё не ходили, нет.')
       return lines
     }
-    const same = picks.filter((p) => p.hero === top.hero && p.score === top.score)
+    // два свитка одного заклинания — не выбор
+    const same = [...new Map(picks.filter((p) => p.hero === top.hero && p.score === top.score && !p.scrollUid === !top.scrollUid).map((p) => [p.spell.id, p])).values()]
     if (same.length > 1 && top.score < 100) {
-      lines.push(`Какое заклинание? ${top.hero.name} знает: ${same.map((p) => p.spell.name).join(', ')}.`)
+      lines.push(top.scrollUid
+        ? `Какой свиток? У героя ${top.hero.name}: ${same.map((p) => p.spell.name).join(', ')}.`
+        : `Какое заклинание? ${top.hero.name} знает: ${same.map((p) => p.spell.name).join(', ')}.`)
       return lines
     }
     const { hero, spell } = top
@@ -342,7 +400,7 @@ export function fightByWords(room: Room, text: string, playerId?: string): strin
       lines.push(`«${spell.name}» — на экране «Бой»: этому заклинанию нужно выбрать ${needsEntryTarget(spell) ? 'предмет' : 'облик'}.`)
       return lines
     }
-    const opts: { targetUid?: string; targetHeroUid?: string; param?: number } = {}
+    const opts: { targetUid?: string; targetHeroUid?: string; param?: number; scrollUid?: string } = top.scrollUid ? { scrollUid: top.scrollUid } : {}
     if (needsMonsterTarget(spell)) {
       if (absent) { lines.push(noFoe()); return lines }
       opts.targetUid = foe()?.uid
