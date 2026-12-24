@@ -46,7 +46,8 @@ gamebook, online co-op and three kinds of game master — see [In English](#in-e
 - Проверка игрой: бот проходит каждый параграф книги всеми путями и целые кампании — от первого дня до дуэли с
   Чёрным магом; если игра всё же сломается, игрок увидит окно с отчётом, который можно скопировать.
 - Игра по сети командой: ИИ-ведущий (цепочка бесплатных моделей и Claude), сценарный ведущий без ИИ (ведёт книгу
-  кнопками и понимает обычные реплики: «осматриваемся», «выходим из города», «сколько у нас денег») или живой
+  кнопками и понимает обычные реплики: «осматриваемся», «выходим из города», «сколько у нас денег», в бою — «бью
+  гнолла», «стреляем», «лечу Конана») или живой
   ведущий с пультом («Книга ведущего»: параграф с тайными пометками, «прочитать игрокам», все выходы помещения); чат с любого экрана, ход по готовности, командные решения с коротким отсчётом, озвучка,
   «Отложить игру» и возврат за стол в следующий раз или после обновления страницы.
 - Оформление под коробку 1997 года: логотип и обложка с коробки, текст Книги на свитке с её страниц, резной
@@ -73,7 +74,8 @@ pnpm dev                            # в другом терминале; на �
 Хозяин создаёт комнату и сообщает код, остальные входят по коду со своих устройств и берут героев.
 Ведущий — ИИ, сценарный ведущий без ИИ, кто-то из игроков или никто. ИИ-ведущий читает Книгу Жизни, рассказывает,
 озвучивает персонажей и сам бросает за проверки; если ни одна модель не отвечает, ход берёт сценарный ведущий —
-он показывает сцену из книги и кнопки вариантов. Бои игроки ведут на экране боя.
+он показывает сцену из книги и кнопки вариантов. Бои игроки ведут на экране боя; сценарному ведущему ход боя можно
+и написать словами («бью гнолла», «сходимся вплотную», «бежим»).
 Продакшен — один процесс: `pnpm build && pnpm build:server && pnpm start` или `docker build -t zchm . &&
 docker run -p 8787:8787 -v zchm-data:/data -e ANTHROPIC_API_KEY=... zchm`.
 
@@ -113,7 +115,7 @@ a 2020 fan digitisation that the game's author allowed to be distributed freely.
 - **Stack:** Vue 3, TypeScript, Pinia, Vite; Node.js with socket.io for rooms; Postgres or files for storage.
   The game logic is one module shared by the browser and the server. Game data is generated from the scanned
   box by Python scripts in `tools/`.
-- **Checks:** 452 Vitest tests (engine, book markup, real sockets, a fuzz test of combat against the whole
+- **Checks:** 457 Vitest tests (engine, book markup, real sockets, a fuzz test of combat against the whole
   bestiary), a bot that walks every path of every paragraph, and Playwright walkthroughs on desktop and phone sizes.
 
 ```bash
