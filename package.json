@@ -36,7 +36,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.17",
+    "@electric-sql/pglite": "^0.6.4",
     "@fontsource/inter": "^5.3.2",
     "@fontsource/monomakh": "^5.3.1",
     "@fontsource/old-standard-tt": "^5.3.1",
