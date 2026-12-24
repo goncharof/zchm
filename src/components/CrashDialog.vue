@@ -2,7 +2,7 @@
 // Окно «Что-то сломалось»: первая за загрузку страницы ошибка, которую код не ждал (src/ui/crash.ts).
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { TriangleAlert } from 'lucide-vue-next'
+import { TriangleAlert } from '@lucide/vue'
 import { useGameStore } from '@/stores/game'
 import { crash, crashReport } from '@/ui/crash'
 

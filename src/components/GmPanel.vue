@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { BookOpen, Dices, Swords } from 'lucide-vue-next'
+import { BookOpen, Dices, Swords } from '@lucide/vue'
 import { idx } from '@/data'
 import { useGameStore } from '@/stores/game'
 import { classArt, pct } from '@/ui/format'

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ChatMessage } from '@/net/protocol'
-import { SendHorizontal, Volume2, VolumeX } from 'lucide-vue-next'
+import { SendHorizontal, Volume2, VolumeX } from '@lucide/vue'
 import { useGameStore } from '@/stores/game'
 import GlyphLabel from '@/components/GlyphLabel.vue'
 import { onVoicesChanged, russianVoices, saveSpeechPrefs, speak, speaking, speechPrefs, speechSupported, stopSpeaking } from '@/ui/speech'

@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'v
 import { useRoute, useRouter } from 'vue-router'
 import {
   BookOpen, Castle, Dice5, DoorOpen, Home, Info, Save, Map as MapIcon, Menu, MessageCircle, MessagesSquare, ScrollText, Settings, Skull, Sparkles, Store, Swords, Users, Volume2, VolumeX, X,
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import DiceTray from '@/components/DiceTray.vue'
 import GmChat from '@/components/GmChat.vue'
 import OnlinePanel from '@/components/OnlinePanel.vue'

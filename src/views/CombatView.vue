@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { BowArrow, ChevronRight, SlidersHorizontal, Swords } from 'lucide-vue-next'
+import { BowArrow, ChevronRight, SlidersHorizontal, Swords } from '@lucide/vue'
 import { idx } from '@/data'
 import type { Hero, LogEntry } from '@/engine/model'
 import { attacksLabel, heroDefense, heroWeapons, isActive } from '@/engine/character'

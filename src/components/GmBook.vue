@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { DoorOpen, Footprints, LogIn, Swords } from 'lucide-vue-next'
+import { DoorOpen, Footprints, LogIn, Swords } from '@lucide/vue'
 import { idx } from '@/data'
 import type { EncounterSpec } from '@/engine/combat'
 import { isYard, roomOf, secretKey } from '@/engine/plans'

@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { BowArrow, Compass, Dices, DoorOpen, Eye, KeyRound, Scroll, Swords, ThumbsDown, ThumbsUp } from 'lucide-vue-next'
+import { BowArrow, Compass, Dices, DoorOpen, Eye, KeyRound, Scroll, Swords, ThumbsDown, ThumbsUp } from '@lucide/vue'
 
 /**
  * Значок вместо эмодзи в начале подписи. Цветные эмодзи спорят с оформлением (гравюры, камень, пергамент), а подписи

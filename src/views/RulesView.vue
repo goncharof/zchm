@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Settings } from 'lucide-vue-next'
+import { Settings } from '@lucide/vue'
 import { gameData } from '@/data'
 import { BOTTLES, EXTRA_ATTACKS, ruleOn } from '@/engine/rules'
 import { useGameStore } from '@/stores/game'

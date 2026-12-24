@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Check, Dices, KeyRound, Megaphone } from 'lucide-vue-next'
+import { Check, Dices, KeyRound, Megaphone } from '@lucide/vue'
 import type { BookNode, Paragraph } from '@/types'
 import type { EncounterSpec } from '@/engine/combat'
 import { idx } from '@/data'

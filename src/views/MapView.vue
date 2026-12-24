@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Maximize2, Minimize2 } from 'lucide-vue-next'
+import { Maximize2, Minimize2 } from '@lucide/vue'
 import { idx } from '@/data'
 import { knownNodes, shortestRoute, travelSpeed } from '@/engine/world'
 import { useGameStore } from '@/stores/game'

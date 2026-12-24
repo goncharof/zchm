@@ -8,7 +8,7 @@ import { useGameStore } from '@/stores/game'
 import { casterName } from '@/ui/format'
 import { MAX_FOES } from '@/game/session'
 import { stakeLabel } from '@/game/tree'
-import { Swords } from 'lucide-vue-next'
+import { Swords } from '@lucide/vue'
 
 /** Кнопки действий по подсказкам из текста: удача, бой, монеты, бутылки, артефакт, свитки */
 /** place — где в книге («локация:§», для исходов броска — с номером списка): по нему награда берётся один раз

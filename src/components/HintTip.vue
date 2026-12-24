@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { CircleQuestionMark } from 'lucide-vue-next'
+import { CircleQuestionMark } from '@lucide/vue'
 
 /** Подсказка под знаком вопроса: пояснение нужно один раз, поэтому на экране его нет, пока не спросят.
  *  На компьютере — всплывает под кнопкой, на телефоне — плашкой над нижней панелью. */

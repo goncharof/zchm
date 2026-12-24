@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { Check, Undo2 } from 'lucide-vue-next'
+import { Check, Undo2 } from '@lucide/vue'
 import { gameData, idx } from '@/data'
 import type { ShopKind } from '@/engine/model'
 import { heroDefense } from '@/engine/character'
