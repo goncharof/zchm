@@ -29,7 +29,7 @@
     "qa:campaign": "tsx tools/qa/campaign.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.135.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "pg": "^8.23.1",
     "sirv": "^3.0.2",
     "socket.io": "^4.8.4",
